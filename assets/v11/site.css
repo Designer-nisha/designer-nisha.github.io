@@ -2286,12 +2286,17 @@ html.is-flood .hud-end {
 .more-six {
   aspect-ratio:1;
   background:var(--paper);
-  will-change:transform;
   border-radius:50%;
   width:17%;
   position:absolute;
   top:85%;
   left:116%;
+}
+/* It grows until it fills the screen. A phone stretches it, which is cheap; a computer draws it anew, with a sharp edge. */
+@media (pointer:coarse) {
+  .more-six {
+    will-change:transform;
+  }
 }
 .more-side {
   left:50%;
