@@ -163,6 +163,7 @@ function HelloScene() {
     f.set(1);
     d.set(1);
     let s = smooth(part(o, 0.1, 0.14));
+    // The dots drift at an even pace. Each one has its own soft start and landing (in dots.js), so nothing is eased here.
     let m = part(o, 0.13, 0.35);
     let h = smooth(part(o, 0.35, 0.385));
     let g = smooth(part(o, 0.52, 0.55));
@@ -176,7 +177,7 @@ function HelloScene() {
       y.current = {
         from: i.name,
         to: i.hard,
-        mix: easeInOut(m),
+        mix: m,
         alpha: s * (1 - h),
         swirl: 0.7,
         stagger: STAGGER.messy,
@@ -186,7 +187,7 @@ function HelloScene() {
       y.current = {
         from: i.hard,
         to: i.easy,
-        mix: easeInOut(b),
+        mix: b,
         alpha: g * (1 - x),
         swirl: 0.55,
         stagger: STAGGER.clear,

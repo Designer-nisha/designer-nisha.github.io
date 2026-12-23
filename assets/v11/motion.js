@@ -4,7 +4,8 @@
 export const TIME = {
   page: 1200, // the next section opening over the last one
   shortest: 260, // no move is quicker than this
-  hurry: 2.2, // a move runs this much faster once the visitor has asked for the next one
+  hurry: 2.2, // a move runs this much faster once the visitor has asked for the next one...
+  hurryIn: 250, // ...and takes this long to get up to that speed, so nothing jerks
   curtainIn: 420, // menu, dots and cards: the circle covers the page...
   curtainOut: 620, // ...and opens on the new place
   sheet: 700, // the menu or a full story opening, and closing
@@ -92,8 +93,9 @@ export const STORY = {
   start: {
     stops: [
       { at: [0, 0], ms: 0 }, // Hi, I'm Nisha
-      { via: [[0.08, 100]], at: [0.386, 0.5], ms: 1400 }, // messy
-      { at: [0.822, 0.999], ms: 1400 } // clear
+      // The words turn into dots, the dots drift over slowly, the next word takes their place.
+      { via: [[0.08, 80], [0.13, 260], [0.35, 2100]], at: [0.386, 0.5], ms: 300 }, // messy
+      { via: [[0.545, 280], [0.78, 2100]], at: [0.822, 0.999], ms: 300 } // clear
     ]
   },
   mess: {

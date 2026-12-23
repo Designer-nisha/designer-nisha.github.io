@@ -294,7 +294,7 @@ export const scroll = new class {
         this.play(move.dir > 0 ? move.to - 1 : move.to + 1);
       } else {
         this.next = dir;
-        move.rate = TIME.hurry;
+        move.hurry = true;
       }
       return;
     }
@@ -384,6 +384,9 @@ export const scroll = new class {
     this.tickAt = now;
     const move = this.move;
     if (move) {
+      if (move.hurry) {
+        move.rate = Math.min(TIME.hurry, move.rate + (TIME.hurry - 1) * dt / TIME.hurryIn);
+      }
       move.spent += dt * move.rate;
       if (move.fade) {
         this.fade(move);
