@@ -87,8 +87,10 @@ export function Scene({
       });
     }
   }, [e, n, v, f, y, w, g, _, l]);
+  // A section opens as a circle, or fades in when motion is off. Both values are always set: one that is taken
+  // away when the visitor changes the mode would stay on the page as it was, and hide the section.
   let T = useTransform(w.enter, e => {
-    if (e >= 1) {
+    if (h || e >= 1) {
       return "none";
     }
     if (e <= 0) {
@@ -99,7 +101,7 @@ export function Scene({
     let r = g ?? 50;
     return `circle(${11 * (1 - (1 - part(e, 0, 0.12)) ** 3) + coverRadius(r * 0.01 * t, _ * 0.01 * n, t, n, wipeCover(e))}px at ${r}% ${_}%)`;
   });
-  let E = useTransform(w.enter, [0.4, 1], [0, 1]);
+  let E = useTransform(w.enter, e => h ? part(e, 0.4, 1) : 1);
   let ee = useTransform(w.exit, e => h ? 1 : 1 - e * 0.09);
   let te = useTransform(w.enter, e => e < 0.5 ? "none" : "auto");
   let ne = React.useMemo(() => ({
@@ -129,8 +131,8 @@ export function Scene({
       className: "scene-view",
       style: {
         background: l,
-        clipPath: i && !h ? T : undefined,
-        opacity: i && h ? E : undefined,
+        clipPath: i ? T : undefined,
+        opacity: i ? E : undefined,
         pointerEvents: i ? te : undefined
       },
       children: jsx(SceneContext.Provider, {
