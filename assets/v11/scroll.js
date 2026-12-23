@@ -5,6 +5,9 @@
 import { React, motionValue } from "./vendor.js";
 import { GESTURE, STOPS, STORY, TIME, clamp, mix, pace, part, smooth, stopOf } from "./motion.js";
 
+/* The page rests on whole steps of 4px, as the section heights in site.css do: whole pixels at every Windows scaling. */
+const wholeStep = y => Math.ceil(y / 4) * 4;
+
 /* ---------- the circle that opens each section ---------- */
 
 const WIPE_DOT = 0.16;
@@ -65,6 +68,8 @@ export class WheelReader {
   peak = 0;
   low = 0;
   recent = [];
+  delay = 0;
+  steady = 0;
   begin(dir) {
     this.dir = dir;
     this.sum = 0;
@@ -72,22 +77,42 @@ export class WheelReader {
     this.fired = -Infinity;
     this.recent = [];
   }
+  /* px per 100 ms, over the time the events really cover. After a stall, many come as one, or in a burst. */
+  speed(size, time, gap) {
+    const list = this.recent;
+    const newest = list[list.length - 1];
+    if (newest && gap < 4) {
+      newest.size += size;
+      newest.time = time;
+    } else {
+      list.push({ from: newest ? newest.time : time - 100, time, size });
+    }
+    while (time - list[0].time > 100) {
+      list.shift();
+    }
+    return list.reduce((sum, e) => sum + e.size, 0) / Math.max(time - list[0].from, 100) * 100;
+  }
   fire(time, speed) {
     this.fired = time;
     this.peak = this.low = speed;
     this.back = 0;
     return this.dir;
   }
-  read(delta, time) {
+  /* delay: how long the page or its events were held up, in ms. */
+  read(delta, time, delay = 0) {
     const dir = Math.sign(delta);
     const size = Math.abs(delta);
     if (!dir) {
       return 0;
     }
-    if (time - this.last > GESTURE.quiet && time - this.fired > GESTURE.again) {
+    const gap = time - this.last;
+    // A gap no longer than the hold-up is the computer's, not the hand's.
+    const stalled = gap < Math.max(delay, this.delay) + 30;
+    this.last = time;
+    this.delay = delay;
+    if (gap > GESTURE.quiet && time - this.fired > GESTURE.again && !stalled) {
       this.begin(dir);
     }
-    this.last = time;
     if (dir !== this.dir) {
       // A tiny twitch the other way is noise. A real turn is a new gesture.
       this.back += size;
@@ -99,11 +124,7 @@ export class WheelReader {
       this.sum = back - size;
     }
     this.back = 0;
-    this.recent.push([time, size]);
-    while (time - this.recent[0][0] > 100) {
-      this.recent.shift();
-    }
-    const speed = this.recent.reduce((sum, e) => sum + e[1], 0);
+    const speed = this.speed(size, time, gap);
     if (this.fired === -Infinity) {
       this.sum += size;
       return this.sum < GESTURE.wheel ? 0 : this.fire(time, speed);
@@ -111,9 +132,14 @@ export class WheelReader {
     if (speed >= this.peak) {
       this.peak = this.low = speed;
     }
-    this.low = Math.min(this.low, speed);
+    if (stalled && gap > 50) {
+      this.steady = time + 20; // the rest of a burst is still coming in
+    }
+    if (time > this.steady) {
+      this.low = Math.min(this.low, speed);
+    }
     const since = time - this.fired;
-    const pushedAgain = since > GESTURE.again && this.low < this.peak * 0.5 && speed > this.low * 2 + 80;
+    const pushedAgain = since > GESTURE.again && this.low < this.peak * 0.5 && speed > this.low * 1.7 + 60;
     const neverStops = since > GESTURE.endless && speed > this.peak * 0.7;
     return pushedAgain || neverStops ? this.fire(time, speed) : 0;
   }
@@ -198,7 +224,8 @@ export const scroll = new class {
           this.knots.push({ y: at(p), time: time += ms });
         }
         time += stop.ms;
-        this.knots.push({ y: at(stop.at[0]), time }, { y: at(stop.at[1]), time });
+        const rest = wholeStep(at(stop.at[0]));
+        this.knots.push({ y: rest, time }, { y: Math.max(rest, at(stop.at[1])), time });
         this.stopTimes.push(time);
       }
       this.knots.push({ y: at(1), time: time += plan.out ?? 0 });
@@ -298,7 +325,7 @@ export const scroll = new class {
       this.onLand(to);
     } else {
       this.next = 0;
-      this.play(to, { ms: 420 });
+      this.play(to, { ms: TIME.pick });
     }
   }
 
@@ -392,7 +419,7 @@ export const scroll = new class {
       this.put();
       return;
     }
-    const u = clamp((move.spent - TIME.fadeOut - 50) / TIME.fadeIn);
+    const u = clamp((move.spent - TIME.fadeOut - TIME.fadeHold) / TIME.fadeIn);
     this.veil.set(1 - u);
     if (u >= 1) {
       this.land();
@@ -460,8 +487,7 @@ export const scroll = new class {
   /* ----- telling everyone where we are ----- */
 
   update() {
-    const width = this.list.length;
-    if (!width) {
+    if (!this.list.length) {
       return;
     }
     let { id, left, right, bottom } = this.now;
@@ -548,9 +574,22 @@ export const scroll = new class {
     }
     e.preventDefault();
     const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.vh : 1);
-    const dir = this.wheel.read(px, e.timeStamp);
+    const now = performance.now();
+    const dir = this.wheel.read(px, e.timeStamp, Math.max(now - e.timeStamp, this.beat ? now - this.beat : 0));
+    if (!this.beat) {
+      this.beat = now;
+      requestAnimationFrame(this.onBeat);
+    }
     if (dir) {
       this.step(dir);
+    }
+  };
+
+  /* Runs while wheel events come in, so that a page that was held up can tell. */
+  onBeat = now => {
+    this.beat = now - this.wheel.last < GESTURE.again ? now : 0;
+    if (this.beat) {
+      requestAnimationFrame(this.onBeat);
     }
   };
 

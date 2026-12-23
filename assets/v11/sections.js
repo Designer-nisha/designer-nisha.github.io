@@ -1,5 +1,5 @@
 import { AnimatePresence, React, animate, cn, motion, useAnimationFrame, useMotionTemplate, useMotionValue, useMotionValueEvent, useSpring, useTransform, jsxRuntime } from "./vendor.js";
-import { EASE, OPENING, SPRING, TIME, clamp, easeInOut, easeOut, isPhone, mix, part, seeded, smooth, stopOf } from "./motion.js";
+import { EASE, OPENING, SPRING, STAGGER, TIME, clamp, easeInOut, easeOut, isPhone, mix, part, seeded, smooth, stopOf, weight } from "./motion.js";
 import { useSettings } from "./settings.js";
 import { aboutWords, endWords, giottusWords, glideWords, helloWords, links, metroWords, moreWords, person, projectById, projects, sancharWords, skills, tokenWords } from "./words.js";
 import { dots, dotDisc, dotDust, dotSky, dotsFromPhoto, dotsFromPoints, dotsFromWords, dotsInCircles, platePoints, rgb, useDotShapes, useDots } from "./dots.js";
@@ -141,7 +141,7 @@ function HelloScene() {
           mix: easeInOut(s),
           alpha: 1 - l,
           swirl: 0.5,
-          stagger: 0.55,
+          stagger: STAGGER.name,
           breath: 1.2
         };
       } else {
@@ -151,7 +151,7 @@ function HelloScene() {
           mix: easeOut(r),
           alpha: 1,
           swirl: 0.25,
-          stagger: 0.12,
+          stagger: STAGGER.burst,
           breath: 0
         };
       }
@@ -179,7 +179,7 @@ function HelloScene() {
         mix: easeInOut(m),
         alpha: s * (1 - h),
         swirl: 0.7,
-        stagger: 0.6,
+        stagger: STAGGER.messy,
         breath: 0.6
       };
     } else if (o >= 0.52 && o < 0.822) {
@@ -189,7 +189,7 @@ function HelloScene() {
         mix: easeInOut(b),
         alpha: g * (1 - x),
         swirl: 0.55,
-        stagger: 0.7,
+        stagger: STAGGER.clear,
         breath: 0.5
       };
     } else {
@@ -1059,26 +1059,26 @@ function GiottusScene() {
       from: r.none,
       to: l ? u : r.red,
       mix: easeOut(part(a, 0.42, 0.98)),
-      stagger: 0.7
+      stagger: STAGGER.plate
     } : s < 0.42 ? {
       ...h,
       from: l ? u : r.red,
       to: u,
       mix: part(s, 0.2, 0.3),
-      stagger: 0.9
+      stagger: STAGGER.greyOut
     } : s < 0.57 && c.t >= 1 ? {
       ...h,
       from: u,
       to: p,
       mix: easeInOut(part(s, 0.44, 0.565)),
-      stagger: 0.35,
+      stagger: STAGGER.switchOn,
       swirl: 0.6
     } : {
       ...h,
       from: c.t < 1 ? r[c.from] : p,
       to: p,
       mix: c.t < 1 ? easeInOut(c.t) : 1,
-      stagger: 0.9
+      stagger: STAGGER.recolour
     };
   });
   useMotionValueEvent(e, "change", e => {
@@ -1088,7 +1088,7 @@ function GiottusScene() {
       u(n);
     }
   });
-  let h = useTransform(e, e => `"wght" ${Math.round(mix(1000, 190, easeInOut(part(e, 0.885, 0.965))))}`);
+  let h = useTransform(e, e => weight(1000, 190, easeInOut(part(e, 0.885, 0.965))));
   let g = isPhone(...o.split("x").map(Number));
   let _ = useTransform(e, e => {
     let t = easeInOut(part(e, 0.44, 0.565));
@@ -1638,7 +1638,7 @@ function MetroScene() {
       alpha,
       offsetX: h(a) * (p ? -1.04 : 1.12) * scroll.vw,
       swirl: 0.18,
-      stagger: 0.8,
+      stagger: STAGGER.crowd,
       breath: r ? 0 : 0.7,
       push: r ? 0 : 14
     };
@@ -2076,6 +2076,7 @@ function Orbit({
   height: r,
   turn: a,
   open: o,
+  covered,
   still: s,
   className: c,
   children: l
@@ -2146,9 +2147,16 @@ function Orbit({
       g = e.isIntersecting;
     });
     _.observe(t);
+    let asleep = false;
     let v = e => {
       p = requestAnimationFrame(v);
-      if (!g) {
+      // Once the next section lies over it, the ring rests and is not drawn.
+      let sleep = covered?.get() === 1;
+      if (sleep !== asleep) {
+        asleep = sleep;
+        n.style.contentVisibility = sleep ? "hidden" : "";
+      }
+      if (!g || sleep) {
         m = 0;
         return;
       }
@@ -2174,7 +2182,7 @@ function Orbit({
       cancelAnimationFrame(p);
       _.disconnect();
     };
-  }, [s, f, a, o, e, t]);
+  }, [s, f, a, o, covered, e, t]);
   let h = e => {
     if (e.pointerType !== "touch") {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -2345,7 +2353,7 @@ function AboutScene() {
         mix: easeInOut(part(a, 0.4, 1)),
         alpha: part(a, 0.32, 0.5) * (1 - c),
         swirl: 0.5,
-        stagger: 0.6,
+        stagger: STAGGER.portrait,
         breath: r ? 0 : 0.35,
         push: r ? 0 : 22
       };
@@ -2373,6 +2381,7 @@ function AboutScene() {
         height: c.H,
         turn: m,
         open: p,
+        covered: n,
         still: r,
         className: "about-ring",
         children: jsx(motion.img, {
@@ -2554,7 +2563,7 @@ function MoreScene() {
       mix: easeInOut(part(a, 0.125, 0.3)),
       alpha: smooth(part(a, 0.1, 0.125)) * (1 - smooth(part(a, 0.3, 0.335))),
       swirl: 0.8,
-      stagger: 0.6,
+      stagger: STAGGER.five,
       breath: r ? 0 : 0.6,
       push: r ? 0 : 16
     }, S.current);

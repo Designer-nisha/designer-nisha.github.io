@@ -1,5 +1,5 @@
 import { React, cn, motion, motionValue, useTransform, jsxRuntime } from "./vendor.js";
-import { WEIGHT_STEP, part, smooth } from "./motion.js";
+import { part, smooth, weight } from "./motion.js";
 import { useSettings, visionLabels } from "./settings.js";
 import { links, person, projects } from "./words.js";
 import { LENGTH_SCALE, WIPE_SCREENS, coverRadius, scroll, wipeCover } from "./scroll.js";
@@ -113,8 +113,8 @@ export function Scene({
     className: cn("scene", u),
     "data-tone": n,
     style: {
-      height: `calc(${v + f + y + 1} * 100lvh)`,
-      marginTop: i ? "-275lvh" : undefined
+      "--screens": v + f + y + 1,
+      "--overlap": i ? WIPE_SCREENS + 1 : 0
     },
     onFocusCapture: t => {
       let n = t.target.closest("[data-at]")?.dataset.at ?? "0 1";
@@ -404,7 +404,7 @@ export function WeightText({
   className: i,
   children: a
 }) {
-  let o = useTransform(e, e => `"wght" ${r - Math.round((r - n) * (1 - smooth(part(e, t[0], t[1]))) / WEIGHT_STEP) * WEIGHT_STEP}`);
+  let o = useTransform(e, e => weight(n, r, smooth(part(e, t[0], t[1]))));
   return jsx(motion.span, {
     className: i,
     style: {

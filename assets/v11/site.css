@@ -3221,6 +3221,15 @@ html.has-dot :is(input,iframe) {
 .scene {
   pointer-events:none;
   position:relative;
+  height:calc(var(--screens) * 100lvh);
+  margin-top:calc(var(--overlap) * -100lvh);
+}
+/* Whole steps of 4px stay on whole pixels at every Windows scaling. On half a pixel, a line of the section before stays visible along the top. */
+@supports (height:round(up, 1px, 4px)) {
+  .scene {
+    height:round(up, var(--screens) * 100lvh, 4px);
+    margin-top:calc(-1 * round(up, var(--overlap) * 100lvh, 4px));
+  }
 }
 .scene-view {
   pointer-events:auto;

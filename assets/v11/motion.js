@@ -9,8 +9,10 @@ export const TIME = {
   curtainOut: 620, // ...and opens on the new place
   sheet: 700, // the menu or a full story opening, and closing
   fadeOut: 150, // reduced motion: the old words fade...
+  fadeHold: 50, // fully covered, while the next stop is put in place
   fadeIn: 210, // ...and the new ones come in
   recolour: 480, // the colour picture changing when the switch is used
+  pick: 420, // to the stop that belongs to a control, such as a position of Glide's dial
   introHurry: 5, // a scroll during the opening finishes it this much faster
   question: 350, // one question on the Sanchar card giving way to the next
   listen: 2100, // the Sanchar card listening before it answers
@@ -44,6 +46,15 @@ export const EASE = {
   bounce: [0.3, 1.35, 0.4, 1]
 };
 
+/* How far apart the dots set off when one picture turns into another: 0 is all together, near 1 is one by one. */
+export const STAGGER = {
+  burst: 0.12, name: 0.55, messy: 0.6, clear: 0.7, // Hello
+  plate: 0.7, greyOut: 0.9, switchOn: 0.35, recolour: 0.9, // Giottus Futures
+  crowd: 0.8, // Chennai Metro
+  portrait: 0.6, // About
+  five: 0.6 // One more thing
+};
+
 /* Springs, for the things a visitor moves by hand. */
 export const SPRING = {
   dial: { type: "spring", stiffness: 170, damping: 19, mass: 0.9 },
@@ -53,7 +64,8 @@ export const SPRING = {
 /* Letters that grow bolder. Every weight in between is a new cut of the font, which a phone needs about 10 ms to
    make. So letters use a fixed set of weights, and on touch screens the small labels change at once. */
 const TOUCH = globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
-export const WEIGHT_STEP = TOUCH ? 40 : 5;
+const WEIGHT_STEP = TOUCH ? 40 : 5;
+export const weight = (from, to, u) => `"wght" ${to - Math.round((to - from) * (1 - u) / WEIGHT_STEP) * WEIGHT_STEP}`;
 
 /* The small transitions in site.css use these by name. */
 const curve = e => `cubic-bezier(${e})`;
