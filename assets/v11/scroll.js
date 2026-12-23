@@ -3,7 +3,7 @@
    and always finishes. The scroll position is still the truth: every scene draws itself from where the film is. */
 
 import { React, motionValue } from "./vendor.js";
-import { GESTURE, STOPS, STORY, TIME, clamp, mix, pace, part, smooth } from "./motion.js";
+import { GESTURE, STOPS, STORY, TIME, clamp, mix, pace, part, smooth, stopOf } from "./motion.js";
 
 /* ---------- the circle that opens each section ---------- */
 
@@ -148,6 +148,7 @@ export const scroll = new class {
   frame = 0;
   tickAt = 0;
   settleTimer = 0;
+  nudges = 0; // times the page was moved by something else since it last rested
   wheel = new WheelReader();
   touch = null;
   subs = new Set();
@@ -407,18 +408,32 @@ export const scroll = new class {
     }
     this.y = window.scrollY;
     this.time = this.timeAt(this.y);
+    this.nudges++;
     clearTimeout(this.settleTimer);
-    this.settleTimer = window.setTimeout(() => {
-      if (this.move || this.busy) {
-        return;
-      }
-      const from = this.index;
-      const moved = this.y - this.yAt(this.stopTimes[from]);
-      const near = this.nearest(this.time);
-      const to = zoomedIn() ? from : near === from && Math.abs(moved) > 24 ? clamp(from + Math.sign(moved), 0, STOPS.length - 1) : near;
-      this.play(to);
-    }, GESTURE.settle);
+    this.settleTimer = window.setTimeout(this.settle, GESTURE.settle);
   }
+
+  settle = () => {
+    const jumped = this.nudges === 1;
+    this.nudges = 0;
+    if (this.move || this.busy) {
+      return;
+    }
+    const from = this.index;
+    const moved = this.y - this.yAt(this.stopTimes[from]);
+    const near = this.nearest(this.time);
+    // One long jump to the top of a section: something inside it was found, so open that section.
+    const found = jumped && Math.abs(moved) > this.vh && this.list.find(e => Math.abs(this.y - e.top) < this.vh * 0.6);
+    if (zoomedIn()) {
+      this.play(from);
+    } else if (found) {
+      this.play(stopOf(found.id));
+    } else if (near === from && Math.abs(moved) > 24) {
+      this.play(clamp(from + Math.sign(moved), 0, STOPS.length - 1));
+    } else {
+      this.play(near);
+    }
+  };
 
   /* A keyboard visitor reached a button that belongs to another moment: show that moment. */
   show(id, from, to) {
