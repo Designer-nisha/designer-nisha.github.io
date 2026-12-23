@@ -1,5 +1,5 @@
 import { AnimatePresence, React, animate, cn, motion, useAnimationFrame, useMotionTemplate, useMotionValue, useMotionValueEvent, useSpring, useTransform, jsxRuntime } from "./vendor.js";
-import { EASE, SPRING, TIME, clamp, easeInOut, easeOut, isPhone, mix, part, seeded, smooth, stopOf } from "./motion.js";
+import { EASE, OPENING, SPRING, TIME, clamp, easeInOut, easeOut, isPhone, mix, part, seeded, smooth, stopOf } from "./motion.js";
 import { useSettings } from "./settings.js";
 import { aboutWords, endWords, giottusWords, glideWords, helloWords, links, metroWords, moreWords, person, projectById, projects, sancharWords, skills, tokenWords } from "./words.js";
 import { dots, dotDisc, dotDust, dotSky, dotsFromPhoto, dotsFromPoints, dotsFromWords, dotsInCircles, platePoints, rgb, useDotShapes, useDots } from "./dots.js";
@@ -12,8 +12,6 @@ const { Fragment, jsx, jsxs } = jsxRuntime;
 
 const HeroLight = React.lazy(() => import("./shader-animation.js"));
 const WHITE = [255, 255, 255];
-const INTRO_START = 0.55;
-const INTRO_END = 3.6;
 
 export function Hello() {
   return jsx(Scene, {
@@ -130,10 +128,10 @@ function HelloScene() {
       a.t += t * (a.hurry ? TIME.introHurry : 1);
       hideFirstDot();
       let n = a.t;
-      let r = part(n, INTRO_START, 1.5);
-      let s = part(n, 1.38, 3.15);
-      let l = part(n, 3.15, INTRO_END);
-      f.set(easeOut(part(n, INTRO_START, 3.2)));
+      let r = part(n, ...OPENING.burst);
+      let s = part(n, ...OPENING.gather);
+      let l = part(n, ...OPENING.name);
+      f.set(easeOut(part(n, ...OPENING.light)));
       c.set(l);
       d.set(easeOut(l));
       if (s > 0) {
@@ -147,18 +145,17 @@ function HelloScene() {
           breath: 1.2
         };
       } else {
-        let e = n < INTRO_START ? 0 : easeOut(r);
         y.current = {
           from: i.dot,
           to: i.sky,
-          mix: e,
+          mix: easeOut(r),
           alpha: 1,
           swirl: 0.25,
           stagger: 0.12,
           breath: 0
         };
       }
-      if (n >= INTRO_END) {
+      if (l === 1) {
         endOpening(a);
       }
       return;
@@ -429,6 +426,51 @@ function cardAt(e, t, n, r, i) {
   return s;
 }
 
+/* Twenty cards move at once, so they are drawn by one function that writes only what has changed. */
+function useMovingCards(layout, still) {
+  let {
+    p,
+    enter
+  } = useScene();
+  let els = React.useRef([]);
+  React.useLayoutEffect(() => {
+    let written = cards.map(() => ({}));
+    let write = (el, was, now) => {
+      for (let key in now) {
+        if (was[key] !== now[key]) {
+          el.style[key] = was[key] = now[key];
+        }
+      }
+    };
+    let draw = () => cards.forEach((card, i) => {
+      let el = els.current[i];
+      let at = p.get();
+      let c = !still ? cardAt(i, card, at, enter.get(), layout) : at < 0.8 ? layout.line[i] : cardAt(i, card, 0.9, 1, layout);
+      write(el, written[i], {
+        transform: `translate3d(${c.x.toFixed(2)}px, ${c.y.toFixed(2)}px, 0) rotate(${c.r.toFixed(2)}deg) scale(${c.s.toFixed(4)})`,
+        opacity: c.o,
+        pointerEvents: c.o > 0.6 ? "auto" : "none"
+      });
+      if (card.keep === undefined) {
+        write(el, written[i], {
+          visibility: c.o > 0 ? "" : "hidden"
+        });
+        return;
+      }
+      // The five that stay close into dots of their project's colour.
+      let dot = easeInOut(part(at, 0.915, 0.992));
+      write(el, written[i], {
+        clipPath: dot ? `circle(${mix(Math.hypot(layout.cw, layout.ch) / 2, 11 / layout.fiveS, dot)}px at 50% 50%)` : "none"
+      });
+      el.lastElementChild.style.opacity = smooth(part(dot, 0.25, 0.75));
+    });
+    draw();
+    let stop = [p, enter].map(e => e.on("change", draw));
+    return () => stop.forEach(e => e());
+  }, [layout, still, p, enter]);
+  return els;
+}
+
 export function HowIWork() {
   return jsx(Scene, {
     id: "mess",
@@ -447,7 +489,6 @@ export function HowIWork() {
 
 function HowIWorkScene() {
   let {
-    p: progress,
     enter: t,
     view: n
   } = useScene();
@@ -460,6 +501,7 @@ function HowIWorkScene() {
     return messLayout(e, Math.min(t, n.current?.querySelector(".scene-safe")?.offsetHeight ?? t));
   }, [i, n]);
   let c = useTransform(t, [0, 0.1, 0.3, 0.42], [0, 1, 1, 0]);
+  let els = useMovingCards(a, r);
   return jsxs(Fragment, {
     children: [jsx(motion.i, {
       className: "mess-seed",
@@ -470,15 +512,15 @@ function HowIWorkScene() {
     }), jsx("div", {
       className: "mess-field",
       children: cards.map((e, n) => jsx(MessCard, {
+        ref: e => {
+          els.current[n] = e;
+        },
         card: e,
-        i: n,
-        P: progress,
-        enter: t,
-        L: a,
-        still: r
+        layout: a
       }, e.src))
     }), jsx(Beat, {
       at: [0, 0.17],
+      words: true,
       className: "mess-say is-mid",
       children: jsx("h2", {
         className: "t-title",
@@ -489,6 +531,7 @@ function HowIWorkScene() {
       })
     }), jsx(Beat, {
       at: [0.2, 0.38],
+      words: true,
       className: "mess-say is-high",
       children: jsx("p", {
         className: "t-title",
@@ -499,6 +542,7 @@ function HowIWorkScene() {
       })
     }), jsx(Beat, {
       at: [0.43, 0.64],
+      words: true,
       className: "mess-say is-mid is-ring",
       children: jsx("p", {
         className: "t-sub",
@@ -509,6 +553,7 @@ function HowIWorkScene() {
       })
     }), jsx(Beat, {
       at: [0.66, 0.8],
+      words: true,
       className: "mess-say is-high",
       children: jsx("p", {
         className: "t-title",
@@ -519,6 +564,7 @@ function HowIWorkScene() {
       })
     }), jsx(Beat, {
       at: [0.84, 1],
+      words: true,
       className: "mess-say is-high",
       children: jsx("p", {
         className: "t-title",
@@ -532,23 +578,14 @@ function HowIWorkScene() {
 }
 
 function MessCard({
+  ref: n,
   card: e,
-  i: t,
-  P: n,
-  enter: r,
-  L: i,
-  still: a
+  layout: i
 }) {
   let [o, s] = React.useState(false);
   let c = projectById[e.id];
-  let l = useTransform([n, r], ([n, r]) => a ? n < 0.8 ? i.line[t] : cardAt(t, e, 0.9, 1, i) : cardAt(t, e, n, r, i));
-  let u = useTransform(l, e => `translate3d(${e.x.toFixed(2)}px, ${e.y.toFixed(2)}px, 0) rotate(${e.r.toFixed(2)}deg) scale(${e.s.toFixed(4)})`);
-  let d = useTransform(l, e => e.o);
-  let f = useTransform(n, t => e.keep === undefined ? 0 : easeInOut(part(t, 0.915, 0.992)));
-  let p = useTransform(f, e => e <= 0 ? "none" : `circle(${mix(Math.hypot(i.cw, i.ch) / 2, 11 / i.fiveS, e)}px at 50% 50%)`);
-  let m = useTransform(f, e => smooth(part(e, 0.25, 0.75)));
-  let h = useTransform(d, e => e > 0.6 ? "auto" : "none");
-  return jsxs(motion.button, {
+  return jsxs("button", {
+    ref: n,
     type: "button",
     tabIndex: e.keep === undefined ? -1 : 0,
     "data-at": e.keep === undefined ? undefined : "0.88 0.905",
@@ -559,11 +596,7 @@ function MessCard({
       width: i.cw,
       height: i.ch,
       marginLeft: -i.cw / 2,
-      marginTop: -i.ch / 2,
-      transform: u,
-      opacity: d,
-      clipPath: p,
-      pointerEvents: h
+      marginTop: -i.ch / 2
     },
     onClick: t => travelTo(e.id, {
       color: `var(--c-${e.id})`,
@@ -597,10 +630,9 @@ function MessCard({
           children: "Go there"
         })]
       })]
-    }), jsx(motion.i, {
+    }), jsx("i", {
       className: "flip-flood",
       style: {
-        opacity: m,
         background: `var(--c-${e.id})`
       },
       "aria-hidden": "true"
@@ -612,6 +644,7 @@ const DIAL_MASK = `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='htt
 const DIAL_X = 160.2 / 360 * 100;
 const DIAL_Y = 189.4 / 360 * 100;
 const DIAL_R = 153.4 / 360 * 100;
+const KNOB = 14.5; // the knob's size; all of these are parts of the dial, in percent
 const dialAngles = [222, 314, 406];
 
 function Dial({
@@ -637,8 +670,8 @@ function Dial({
     let e = animate(l, dialAngles[t], SPRING.dial);
     return () => e.stop();
   }, [t, s, i, l]);
-  let u = useTransform(l, e => `${DIAL_X + Math.cos(e * Math.PI / 180) * DIAL_R}%`);
-  let d = useTransform(l, e => `${DIAL_Y + Math.sin(e * Math.PI / 180) * DIAL_R}%`);
+  let u = useTransform(l, e => `${(DIAL_X + Math.cos(e * Math.PI / 180) * DIAL_R) / KNOB * 100}%`);
+  let d = useTransform(l, e => `${(DIAL_Y + Math.sin(e * Math.PI / 180) * DIAL_R) / KNOB * 100}%`);
   let f = React.useCallback((e, t) => {
     let n = a.current.getBoundingClientRect();
     let r = Math.atan2(t - (n.top + n.height * DIAL_Y / 100), e - (n.left + n.width * DIAL_X / 100)) * 180 / Math.PI;
@@ -670,8 +703,8 @@ function Dial({
         className: "dial-knob",
         "data-cursor": "Drag",
         style: {
-          left: u,
-          top: d
+          x: u,
+          y: d
         },
         onPointerDown: e => {
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -1187,8 +1220,15 @@ const codeLines = [{
   text: "}"
 }];
 
+const LETTER = 0.265; // width of the missing "l", in em
 const fixAt = [0.56, 0.63, 0.7, 0.77, 0.84];
 const lensAt = [0.3, 0.38, 0.45, 0.52];
+
+/* The word under the lens at each moment: a look at the first four, then each one just before it is fixed. */
+function wordAt(e) {
+  let fixing = fixAt.filter(t => e >= t - 0.02).length;
+  return fixing ? fixing - 1 : Math.max(0, lensAt.filter(t => e >= t).length - 1);
+}
 
 export function TokenDrift() {
   return jsx(Scene, {
@@ -1222,6 +1262,8 @@ function TokenDriftScene() {
   let l = React.useRef(null);
   let [u, d] = React.useState(false);
   let [f, p] = React.useState(0);
+  let size = useViewport();
+  let ready = useFontsReady();
   useMotionValueEvent(e, "change", e => {
     let t = fixAt.filter(t => e >= t).length;
     if (t !== r) {
@@ -1231,7 +1273,7 @@ function TokenDriftScene() {
       o([]);
     }
     if (!u) {
-      S(e);
+      p(wordAt(e));
     }
   });
   let m = useMotionValue(50);
@@ -1255,23 +1297,19 @@ function TokenDriftScene() {
       y: (r.top - i.top + r.height / 2) / a
     };
   };
-  let S = e => {
-    let t = [...lensAt.map((e, t) => [e, t]), ...fixAt.map((e, t) => [e - 0.02, t])];
-    let n = 0;
-    for (let [r, i] of t) {
-      if (e >= r) {
-        n = i;
-      }
-    }
-    let r = y(n);
-    if (r) {
-      m.set(r.x);
-      h.set(r.y);
-      if (n !== f) {
-        p(n);
-      }
+  // Move the lens to its word when the word changes, and when the text or the screen changes under it.
+  let aim = e => {
+    let t = y(e);
+    if (t) {
+      m.set(t.x);
+      h.set(t.y);
     }
   };
+  React.useLayoutEffect(() => {
+    if (!u) {
+      aim(f);
+    }
+  }, [u, f, s, size, ready]);
   let C = e => {
     if (e.pointerType === "touch") {
       return;
@@ -1300,9 +1338,10 @@ function TokenDriftScene() {
   };
   let w = e => o(t => t.includes(e) ? t : [...t, e]);
   let T = useTransform([e, t], ([e, t]) => t < 1 ? 0 : easeInOut(part(e, 0.09, 0.14)));
-  let E = useTransform(T, e => `${e * 0.265}em`);
+  // The missing letter always has its space. The rest of the word sits over it, then slides aside.
+  let rest = useTransform(T, e => `${(e - 1) * LETTER}em`);
   let ee = useTransform(e, e => part(e, 0.015, 0.05) * (1 - smooth(part(e, 0.12, 0.15))));
-  let te = useTransform(e, e => `inset(-20% ${(1 - part(e, 0.015, 0.06)) * 100}% -20% 0)`);
+  let te = useTransform([e, T], ([e, t]) => `inset(-20% calc(${(1 - part(e, 0.015, 0.06)) * 100}% + ${(1 - t) * LETTER}em) -20% 0)`);
   return jsxs(Fragment, {
     children: [jsx(Beat, {
       at: [0, 0.23],
@@ -1316,11 +1355,17 @@ function TokenDriftScene() {
           children: [tokenWords.wrong[0], jsx(motion.span, {
             className: "token-l",
             style: {
-              width: E,
+              width: `${LETTER}em`,
               opacity: T
             },
             children: tokenWords.letter
-          }), tokenWords.wrong[1], jsx(motion.i, {
+          }), jsx(motion.span, {
+            className: "token-l",
+            style: {
+              x: rest
+            },
+            children: tokenWords.wrong[1]
+          }), jsx(motion.i, {
             className: "squig",
             style: {
               opacity: ee,
@@ -1339,7 +1384,10 @@ function TokenDriftScene() {
       children: jsxs("div", {
         className: "token-area",
         onPointerMove: C,
-        onPointerLeave: () => d(false),
+        onPointerLeave: () => {
+          d(false);
+          p(wordAt(e.get()));
+        },
         children: [jsx("div", {
           ref: l,
           className: "code",
@@ -1360,12 +1408,8 @@ function TokenDriftScene() {
                   "aria-label": s[e] ? `${tokenWords.values[e].fix}, fixed` : `Fix ${tokenWords.values[e].raw}. ${tokenWords.values[e].note}.`,
                   onClick: () => w(e),
                   onFocus: () => {
-                    let t = y(e);
-                    if (t) {
-                      m.set(t.x);
-                      h.set(t.y);
-                      p(e);
-                    }
+                    aim(e);
+                    p(e);
                   },
                   children: s[e] ? tokenWords.values[e].fix : tokenWords.values[e].raw
                 })]
@@ -1583,13 +1627,16 @@ function MetroScene() {
       return null;
     }
     let a = e.get();
-    let o = h(a);
+    let alpha = (1 - smooth(part(n.get(), 0.1, 0.5))) * (1 - smooth(part(a, 0.845, 0.875)));
+    if (!alpha) {
+      return null;
+    }
     return {
       from: i.uneven,
       to: i.even,
       mix: easeInOut(part(a, 0.69, 0.82)),
-      alpha: (1 - smooth(part(n.get(), 0.1, 0.5))) * (1 - smooth(part(a, 0.845, 0.875))),
-      offsetX: o * (p ? -1.04 : 1.12) * window.innerWidth,
+      alpha,
+      offsetX: h(a) * (p ? -1.04 : 1.12) * scroll.vw,
       swirl: 0.18,
       stagger: 0.8,
       breath: r ? 0 : 0.7,
@@ -1921,13 +1968,14 @@ function AskCard() {
     t(e);
     r(n);
     a(false);
-    setTimeout(() => o.current?.focus({
+    // Move the keyboard to the new question, unless the visitor has gone on to another section.
+    setTimeout(() => scroll.now.id === "sanchar" && o.current?.focus({
       preventScroll: true
     }), 60);
   };
   let u = () => {
     a(true);
-    setTimeout(() => l("lost", 0), s ? 900 : 2100);
+    setTimeout(() => l("lost", 0), s ? TIME.listenStill : TIME.listen);
   };
   let d = s ? {} : {
     initial: {
@@ -1943,7 +1991,7 @@ function AskCard() {
       y: -18
     },
     transition: {
-      duration: 0.35,
+      duration: TIME.question / 1000,
       ease: EASE.swift
     }
   };
@@ -2026,7 +2074,6 @@ function Orbit({
   radius: t,
   face: n,
   height: r,
-  seconds: i = 46,
   turn: a,
   open: o,
   still: s,
@@ -2065,9 +2112,20 @@ function Orbit({
     let r = -1;
     let c = [...e.children].map((e, t) => ({
       el: e,
+      strips: [...e.children],
       phi: t * f,
-      back: null
+      back: null,
+      shown: null
     }));
+    // The panels arrive one after another, so only one of them is fading at any moment.
+    let show = e => c.forEach((t, n) => {
+      let r = clamp(e * (c.length + 1) - n);
+      if (r !== t.shown) {
+        t.shown = r;
+        t.el.style.visibility = r ? "" : "hidden";
+        t.strips.forEach(e => e.style.opacity = r);
+      }
+    });
     let l = t => {
       e.style.transform = `rotateY(${t.toFixed(2)}deg)`;
       for (let e of c) {
@@ -2078,6 +2136,8 @@ function Orbit({
         }
       }
     };
+    l(a?.get() ?? 0);
+    show(o?.get() ?? 1);
     let p = 0;
     let m = 0;
     let h = 0;
@@ -2096,7 +2156,7 @@ function Orbit({
       m = e;
       let u = d.current;
       if (!u.on && !s) {
-        h -= 360 / i * c;
+        h -= 360 * c / (TIME.ring / 1000);
       }
       u.a += u.on ? 0 : u.v * c * 60;
       u.v *= Math.exp(-c / 0.5);
@@ -2104,7 +2164,7 @@ function Orbit({
       let f = o?.get() ?? 1;
       if (f !== r) {
         r = f;
-        t.style.setProperty("--open", f.toFixed(3));
+        show(f);
         let e = 0.8 + 0.2 * f;
         n.style.transform = `rotateX(-11deg) rotateZ(-5deg) scale3d(${e}, ${e}, ${e})`;
       }
@@ -2114,7 +2174,7 @@ function Orbit({
       cancelAnimationFrame(p);
       _.disconnect();
     };
-  }, [i, s, f, a, o, e, t]);
+  }, [s, f, a, o, e, t]);
   let h = e => {
     if (e.pointerType !== "touch") {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -2164,9 +2224,6 @@ function Orbit({
           className: "orbit-spin",
           children: e.map((e, t) => jsx("div", {
             className: "orbit-panel",
-            style: {
-              "--k": t
-            },
             children: Array.from({
               length: m.n
             }, (n, i) => {
@@ -2786,7 +2843,7 @@ function EndScene() {
               }
             }
             n(true);
-            window.setTimeout(() => n(false), 2400);
+            window.setTimeout(() => n(false), TIME.copied);
           },
           children: [jsx("i", {
             "aria-hidden": "true"

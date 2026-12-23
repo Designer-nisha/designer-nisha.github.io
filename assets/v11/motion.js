@@ -11,7 +11,20 @@ export const TIME = {
   fadeOut: 150, // reduced motion: the old words fade...
   fadeIn: 210, // ...and the new ones come in
   recolour: 480, // the colour picture changing when the switch is used
-  introHurry: 5 // a scroll during the opening finishes it this much faster
+  introHurry: 5, // a scroll during the opening finishes it this much faster
+  question: 350, // one question on the Sanchar card giving way to the next
+  listen: 2100, // the Sanchar card listening before it answers
+  listenStill: 900, // the same with reduced motion
+  ring: 46000, // one full turn of the skills ring
+  copied: 2400 // "Copied" stays this long
+};
+
+/* The opening, in seconds from the moment the fonts are ready. */
+export const OPENING = {
+  burst: [0.55, 1.5], // one dot becomes many
+  light: [0.55, 3.2], // the light behind the words opens
+  gather: [1.38, 3.15], // the dots gather into the name
+  name: [3.15, 3.6] // the real letters take over, and the opening is done
 };
 
 /* What counts as one gesture. */
@@ -27,7 +40,8 @@ export const GESTURE = {
 export const EASE = {
   swift: [0.2, 0.8, 0.2, 1],
   curtainIn: [0.6, 0, 0.3, 1],
-  curtainOut: [0.7, 0, 0.2, 1]
+  curtainOut: [0.7, 0, 0.2, 1],
+  bounce: [0.3, 1.35, 0.4, 1]
 };
 
 /* Springs, for the things a visitor moves by hand. */
@@ -36,11 +50,25 @@ export const SPRING = {
   lens: { stiffness: 260, damping: 30, mass: 0.6 }
 };
 
-/* Used by site.css, so the small button and picture transitions follow this file too. */
+/* Letters that grow bolder. Every weight in between is a new cut of the font, which a phone needs about 10 ms to
+   make. So letters use a fixed set of weights, and on touch screens the small labels change at once. */
+const TOUCH = globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
+export const WEIGHT_STEP = TOUCH ? 40 : 5;
+
+/* The small transitions in site.css use these by name. */
+const curve = e => `cubic-bezier(${e})`;
 export const CSS_TIME = {
-  "--quick": "200ms",
-  "--base": "350ms",
-  "--slow": "700ms"
+  "--quick": "240ms", // a colour, or a fade
+  "--base": "450ms", // a button, a knob or a label that moves
+  "--slow": "700ms", // a picture or a card that slides or turns
+  "--letters": TOUCH ? "0ms" : "450ms", // a label growing bolder
+  "--line": "1400ms", // the lines of the N being drawn
+  "--stagger": "70ms", // from one dot of the N to the next
+  "--fall": "2000ms", // loops: the dot in the scroll cue...
+  "--wave": "1500ms", // ...and the waves around the microphone
+  "--swift": curve(EASE.swift),
+  "--swing": curve(EASE.curtainIn),
+  "--bounce": curve(EASE.bounce)
 };
 
 /* The story, section by section. One gesture moves to the next stop.
@@ -52,7 +80,7 @@ export const STORY = {
   start: {
     stops: [
       { at: [0, 0], ms: 0 }, // Hi, I'm Nisha
-      { at: [0.386, 0.5], ms: 1500 }, // messy
+      { via: [[0.08, 100]], at: [0.386, 0.5], ms: 1400 }, // messy
       { at: [0.822, 0.999], ms: 1400 } // clear
     ]
   },
@@ -64,7 +92,7 @@ export const STORY = {
       { at: [0.75, 0.75], ms: 1000 }, // then I cut
       { at: [0.902, 0.914], ms: 1200 } // five left
     ],
-    out: 650
+    out: 620
   },
   glide: {
     stops: [
@@ -87,7 +115,7 @@ export const STORY = {
   },
   tokendrift: {
     stops: [
-      { via: [[0.06, 380], [0.09, 280]], at: [0.151, 0.184], ms: 520 }, // the missing letter
+      { via: [[0.06, 340], [0.09, 260]], at: [0.151, 0.184], ms: 480 }, // the missing letter
       { at: [0.386, 0.389], ms: 1200 }, // five errors
       { at: [0.471, 0.539], ms: 700 }, // press one
       { at: [0.971, 0.999], ms: 2600 } // all five fixed
@@ -95,7 +123,7 @@ export const STORY = {
   },
   metro: {
     stops: [
-      { at: [0.24, 0.24], ms: 950 }, // the train comes in
+      { at: [0.24, 0.24], ms: 900 }, // the train comes in
       { at: [0.346, 0.649], ms: 850 }, // the signs
       { at: [0.821, 0.829], ms: 1500 }, // the crowd spreads out
       { at: [0.911, 0.999], ms: 850 } // 7 of 8 people
@@ -106,12 +134,12 @@ export const STORY = {
       { at: [0.081, 0.154], ms: 420 }, // you lost your phone
       { at: [0.374, 0.399], ms: 1500 }, // and you get this
       { at: [0.646, 0.819], ms: 1400 }, // what happened?
-      { at: [0.931, 0.999], ms: 1000 } // the results
+      { via: [[0.855, 140]], at: [0.931, 0.999], ms: 800 } // the results
     ]
   },
   about: {
     stops: [
-      { at: [0.341, 0.454], ms: 1200 }, // the story
+      { at: [0.341, 0.454], ms: 1050 }, // the story
       { at: [0.646, 0.999], ms: 1000 } // open to work
     ]
   },
@@ -123,7 +151,7 @@ export const STORY = {
       { at: [0.686, 0.719], ms: 950 }, // one idea
       { at: [0.831, 0.919], ms: 1100 } // try to break it
     ],
-    out: 850
+    out: 780
   },
   end: {
     stops: [

@@ -126,6 +126,7 @@ const TYPING_AREAS = "input, textarea, select, [contenteditable='true'], [conten
 /* ---------- the film ---------- */
 
 export const scroll = new class {
+  vw = 1440; // the size of the screen, read once per resize: asking the browser on every frame is slow
   vh = 900;
   list = [];
   knots = []; // where the film is (px) at each moment (ms)
@@ -175,7 +176,7 @@ export const scroll = new class {
     }
     this.vh = document.getElementById("vh-probe")?.offsetHeight || window.innerHeight;
     const from = window.scrollY;
-    const width = window.innerWidth;
+    const width = this.vw = window.innerWidth;
     this.knots = [];
     this.stopTimes = [];
     let time = 0;
@@ -423,8 +424,8 @@ export const scroll = new class {
   show(id, from, to) {
     const now = STOPS[this.goal];
     const fits = ({ at }) => at[1] >= from && at[0] <= to;
-    if (now.id === id && fits(now) && !this.move) {
-      this.put();
+    if (now.id === id && fits(now)) {
+      this.put(); // already here, or on the way
       return;
     }
     const all = STOPS.map((stop, k) => ({ ...stop, k })).filter(e => e.id === id);
@@ -452,7 +453,6 @@ export const scroll = new class {
     this.list.forEach((scene, k) => {
       const screens = (this.y - scene.top) / this.vh;
       const enter = scene.pre ? clamp(screens / scene.pre) : 1;
-      scene.t.set(clamp(screens, -1, scene.pre + scene.len + scene.post + 1));
       scene.enter.set(enter);
       scene.p.set(clamp((screens - scene.pre) / scene.len));
       scene.exit.set(clamp((screens - scene.pre - scene.len) / (scene.post || 1)));

@@ -1,5 +1,5 @@
 import { React, cn, motion, motionValue, useTransform, jsxRuntime } from "./vendor.js";
-import { part, smooth } from "./motion.js";
+import { WEIGHT_STEP, part, smooth } from "./motion.js";
 import { useSettings, visionLabels } from "./settings.js";
 import { links, person, projects } from "./words.js";
 import { LENGTH_SCALE, WIPE_SCREENS, coverRadius, scroll, wipeCover } from "./scroll.js";
@@ -64,7 +64,6 @@ export function Scene({
   let v = i ? WIPE_SCREENS : 0;
   let y = a ? WIPE_SCREENS : 0;
   let w = React.useMemo(() => ({
-    t: motionValue(-1),
     enter: motionValue(+!v),
     p: motionValue(0),
     exit: motionValue(0)
@@ -95,7 +94,7 @@ export function Scene({
     if (e <= 0) {
       return "circle(0px)";
     }
-    let t = window.innerWidth;
+    let t = scroll.vw;
     let n = scroll.vh;
     let r = g ?? 50;
     return `circle(${11 * (1 - (1 - part(e, 0, 0.12)) ** 3) + coverRadius(r * 0.01 * t, _ * 0.01 * n, t, n, wipeCover(e))}px at ${r}% ${_}%)`;
@@ -339,10 +338,12 @@ function beatOpacity(e, [t, n], r = 0.045) {
   return Math.min(i, a);
 }
 
+/* Something that is on screen for part of a section. words: only text, so presses go through to what is behind it. */
 export function Beat({
   at: e,
   fade: t = 0.045,
   rise: n = 26,
+  words = false,
   className: r,
   style: i,
   children: a,
@@ -363,7 +364,7 @@ export function Beat({
       ...i,
       opacity: u,
       y: d,
-      pointerEvents: f
+      pointerEvents: words ? "none" : f
     },
     children: a
   });
@@ -386,6 +387,7 @@ export function Narration({
       at: e.at,
       fade: 0.03,
       rise: 12,
+      words: true,
       className: "narration-line",
       children: jsx("p", {
         children: e.say
@@ -402,7 +404,7 @@ export function WeightText({
   className: i,
   children: a
 }) {
-  let o = useTransform(e, e => `"wght" ${Math.round(n + (r - n) * smooth(part(e, t[0], t[1])))}`);
+  let o = useTransform(e, e => `"wght" ${r - Math.round((r - n) * (1 - smooth(part(e, t[0], t[1]))) / WEIGHT_STEP) * WEIGHT_STEP}`);
   return jsx(motion.span, {
     className: i,
     style: {
