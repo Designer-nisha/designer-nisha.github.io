@@ -372,6 +372,7 @@ export function Beat({
   });
 }
 
+/* The sentences at the foot of the screen. Two that share a moment take turns by themselves: on says whose turn it is. */
 export function Narration({
   lines: e,
   className: t
@@ -392,6 +393,7 @@ export function Narration({
       words: true,
       className: "narration-line",
       children: jsx("p", {
+        "data-on": e.on,
         children: e.say
       })
     }, t))

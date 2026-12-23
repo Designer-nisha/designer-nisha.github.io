@@ -15,6 +15,7 @@ export const TIME = {
   recolour: 480, // the colour picture changing when the switch is used
   pick: 420, // to the stop that belongs to a control, such as a position of Glide's dial
   introHurry: 5, // a scroll during the opening finishes it this much faster
+  read: 3400, // TokenDrift: time to read the first sentence under the lens, before the second takes its place
   question: 350, // one question on the Sanchar card giving way to the next
   listen: 2100, // the Sanchar card listening before it answers
   listenStill: 900, // the same with reduced motion
@@ -130,8 +131,7 @@ export const STORY = {
   tokendrift: {
     stops: [
       { via: [[0.06, 340], [0.09, 260]], at: [0.151, 0.184], ms: 480 }, // the missing letter
-      { at: [0.386, 0.389], ms: 1200 }, // five errors
-      { at: [0.471, 0.539], ms: 700 }, // press one
+      { at: [0.386, 0.539], ms: 1200 }, // five errors, and an invitation to press one
       { at: [0.971, 0.999], ms: 2600 } // all five fixed
     ]
   },

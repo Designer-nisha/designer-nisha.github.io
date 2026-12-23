@@ -1223,9 +1223,9 @@ const codeLines = [{
 
 const LETTER = 0.265; // width of the missing "l", in em
 const fixAt = [0.56, 0.63, 0.7, 0.77, 0.84];
-const lensAt = [0.3, 0.38, 0.45, 0.52];
+const lensAt = [0.3, 0.38];
 
-/* The word under the lens at each moment: a look at the first four, then each one just before it is fixed. */
+/* The word under the lens at each moment: a look at the first two, then each one just before it is fixed. */
 function wordAt(e) {
   let fixing = fixAt.filter(t => e >= t - 0.02).length;
   return fixing ? fixing - 1 : Math.max(0, lensAt.filter(t => e >= t).length - 1);
@@ -1258,6 +1258,7 @@ function TokenDriftScene() {
   } = useSettings();
   let [r, i] = React.useState(0);
   let [a, o] = React.useState([]);
+  let [told, setTold] = React.useState(false);
   let s = React.useMemo(() => tokenWords.values.map((e, t) => t < r || a.includes(t)), [r, a]);
   let c = s.filter(e => !e).length;
   let l = React.useRef(null);
@@ -1270,13 +1271,26 @@ function TokenDriftScene() {
     if (t !== r) {
       i(t);
     }
-    if (e < 0.2 && a.length) {
-      o([]);
+    if (t) {
+      setTold(true);
+    } else if (e < 0.2) {
+      setTold(false);
+      if (a.length) {
+        o([]);
+      }
     }
     if (!u) {
       p(wordAt(e));
     }
   });
+  // The lens stop has two sentences. The second comes by itself after a while, or as soon as a word is fixed.
+  let atLens = useGoal() === stopOf("tokendrift", 1);
+  React.useEffect(() => {
+    if (atLens) {
+      let t = setTimeout(() => setTold(true), TIME.read);
+      return () => clearTimeout(t);
+    }
+  }, [atLens]);
   let m = useMotionValue(50);
   let h = useMotionValue(50);
   let glideX = useSpring(m, SPRING.lens);
@@ -1337,7 +1351,10 @@ function TokenDriftScene() {
       p(i);
     }
   };
-  let w = e => o(t => t.includes(e) ? t : [...t, e]);
+  let w = e => {
+    o(t => t.includes(e) ? t : [...t, e]);
+    setTold(true);
+  };
   let T = useTransform([e, t], ([e, t]) => t < 1 ? 0 : easeInOut(part(e, 0.09, 0.14)));
   // The missing letter always has its space. The rest of the word sits over it, then slides aside.
   let rest = useTransform(T, e => `${(e - 1) * LETTER}em`);
@@ -1403,7 +1420,7 @@ function TokenDriftScene() {
                 children: [t ? " " : "", jsx("button", {
                   type: "button",
                   "data-val": e,
-                  "data-at": e < 4 ? `${lensAt[e]} 0.55` : "0.45 0.55",
+                  "data-at": "0.36 0.55",
                   "data-cursor": s[e] ? undefined : "Fix",
                   className: "code-val",
                   "aria-label": s[e] ? `${tokenWords.values[e].fix}, fixed` : `Fix ${tokenWords.values[e].raw}. ${tokenWords.values[e].note}.`,
@@ -1475,10 +1492,12 @@ function TokenDriftScene() {
         at: [0.02, 0.22],
         say: tokenWords.say1
       }, {
-        at: [0.25, 0.42],
+        at: [0.25, 1],
+        on: !told,
         say: tokenWords.say2
       }, {
-        at: [0.44, 1],
+        at: [0.25, 1],
+        on: told,
         say: jsx("span", {
           "aria-live": "polite",
           children: c === 0 ? tokenWords.done : tokenWords.press

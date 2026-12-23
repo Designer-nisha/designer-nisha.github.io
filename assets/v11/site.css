@@ -3280,6 +3280,14 @@ html.has-dot :is(input,iframe) {
   display:grid;
   inset:0;
 }
+.narration-line p[data-on] {
+  transition:opacity var(--base) var(--swift) var(--quick), transform var(--base) var(--swift) var(--quick);
+}
+.narration-line p[data-on="false"] {
+  opacity:0;
+  transition:opacity var(--quick), transform 0s var(--quick);
+  transform:translateY(12px);
+}
 .narration-line p {
   font-size:var(--t-lead);
   letter-spacing:-.006em;
