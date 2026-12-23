@@ -80,7 +80,10 @@ function HelloScene() {
         t: 0,
         last: 0,
         hurry: false,
-        done: false
+        done: false,
+        end() {
+          endOpening(this);
+        }
       };
       scroll.opening = v.current;
     };
@@ -476,10 +479,6 @@ function useMovingCards(layout, still) {
       let colour = smooth(part(dot, 0.25, 0.75));
       el.lastElementChild.style.opacity = colour;
       el.firstElementChild.style.visibility = colour < 1 ? "" : "hidden"; // the dot covers the picture: no need to draw it
-      let label = dot > 0.9 ? "Go" : "";
-      if (written[i].label !== label) {
-        el.dataset.cursor = written[i].label = label;
-      }
     });
     draw();
     let stop = [p, enter].map(e => e.on("change", draw));
@@ -628,7 +627,7 @@ function ProjectWord({
   let s = useTransform(a, e => e > 0.6 ? "auto" : "none");
   return jsx(motion.p, {
     className: "mess-word",
-    "data-cursor": "Go",
+    "data-cursor": "",
     style: {
       left: `${n}%`,
       opacity: a,

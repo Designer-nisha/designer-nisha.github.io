@@ -19,7 +19,7 @@
 .hud-end[data-tone=dark] {
   color:var(--paper);
 }
-html.is-flood .hud-end {
+html.is-flood :is(.hud-end,.bar) {
   color:var(--ink);
 }
 .hud-end>* {
@@ -157,23 +157,25 @@ html.is-flood .hud-end {
 .rail button:hover i,.rail button:focus-visible i {
   transform:scale(1.6);
 }
-.rail-tip {
+.rail-tip,.bar-tip {
   white-space:nowrap;
   background:var(--paper);
   color:var(--ink);
   opacity:0;
   pointer-events:none;
-  transition:opacity var(--quick), translate var(--quick) var(--swift);
   border-radius:999px;
   padding:.28em .8em .34em;
   font-size:.9rem;
   font-weight:760;
   position:absolute;
+}
+.rail-tip {
+  transition:opacity var(--quick), translate var(--quick) var(--swift);
   bottom:calc(100% + 6px);
   left:50%;
   translate:-50% 4px;
 }
-.rail[data-tone=light] .rail-tip,.rail[data-tone=flood] .rail-tip {
+.rail[data-tone=light] .rail-tip,.rail[data-tone=flood] .rail-tip,.bar:not([data-tone=dark]) .bar-tip,html.is-flood .bar-tip {
   background:var(--ink);
   color:var(--paper);
 }
@@ -201,6 +203,110 @@ html.is-flood .hud-end {
   .rail button {
     width:28px;
     height:28px;
+  }
+}
+.bar {
+  --thumb:56px;
+  z-index:40;
+  color:var(--ink);
+  opacity:0;
+  pointer-events:none;
+  touch-action:none;
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+  width:20px;
+  height:100svh;
+  transition:opacity var(--base) var(--swift), color var(--quick);
+  position:fixed;
+  top:0;
+  right:0;
+}
+.bar[data-show="1"] {
+  opacity:1;
+  pointer-events:auto;
+}
+.bar[data-tone=dark] {
+  color:var(--paper);
+}
+.bar-line {
+  background:currentColor;
+  opacity:0;
+  border-radius:2px;
+  width:2px;
+  transition:opacity var(--quick);
+  position:absolute;
+  top:6px;
+  bottom:6px;
+  right:8px;
+}
+/* As tall as the way the thumb can go, so moving it by its own height takes the thumb from one end to the other. */
+.bar-run {
+  will-change:transform;
+  position:absolute;
+  inset:6px 0 calc(6px + var(--thumb));
+}
+.bar-thumb {
+  height:var(--thumb);
+  transform-origin:100%;
+  background:currentColor;
+  opacity:.65;
+  border-radius:8px;
+  width:8px;
+  transition:opacity var(--quick), transform var(--quick) var(--swift);
+  position:absolute;
+  top:0;
+  right:5px;
+  transform:scaleX(.6);
+}
+.bar-tip {
+  transition:opacity var(--quick);
+  top:0;
+  right:26px;
+  translate:0 -50%;
+}
+.bar[data-held="1"] .bar-line {
+  opacity:.3;
+}
+.bar[data-held="1"] :is(.bar-thumb,.bar-tip) {
+  opacity:1;
+}
+.bar[data-held="1"] .bar-thumb {
+  transform:none;
+}
+@media (hover:hover) {
+  .bar:hover .bar-line {
+    opacity:.3;
+  }
+  .bar:hover :is(.bar-thumb,.bar-tip) {
+    opacity:1;
+  }
+  .bar:hover .bar-thumb {
+    transform:none;
+  }
+}
+/* On a phone only the thumb can be taken. The rest of the edge stays free for swiping. */
+@media (pointer:coarse) {
+  .bar {
+    --thumb:48px;
+    top:var(--hud);
+    height:calc(100svh - var(--hud));
+  }
+  .bar[data-show="1"] {
+    pointer-events:none;
+  }
+  .bar[data-show="1"] .bar-thumb {
+    pointer-events:auto;
+  }
+  .bar-thumb:after {
+    content:"";
+    position:absolute;
+    inset:-12px -5px -12px -14px;
+  }
+}
+@media (forced-colors:active) {
+  .bar :is(.bar-line,.bar-thumb) {
+    background:CanvasText;
   }
 }
 .phone {
@@ -3163,7 +3269,7 @@ html.is-flood .hud-end {
 html.has-dot,html.has-dot * {
   cursor:none!important;
 }
-html.has-dot :is(input,iframe) {
+html.has-dot :is(input,iframe,.bar,.bar *) {
   cursor:auto!important;
 }
 .t-giant {

@@ -3,7 +3,7 @@
    and always finishes. The scroll position is still the truth: every scene draws itself from where the film is. */
 
 import { React, motionValue } from "./vendor.js";
-import { GESTURE, STOPS, STORY, TIME, clamp, easeOut, mix, pace, part, smooth, stopOf } from "./motion.js";
+import { GESTURE, STOPS, STORY, TIME, TOUCH, clamp, easeOut, mix, pace, part, smooth, stopOf } from "./motion.js";
 
 /* The page rests on whole steps of 4px, as the section heights in site.css do: whole pixels at every Windows scaling. */
 const wholeStep = y => Math.ceil(y / 4) * 4;
@@ -178,12 +178,15 @@ export const scroll = new class {
   next = 0; // one remembered gesture
   still = false; // reduced motion: fade between stops
   held = false; // a menu or a case study is open
+  at = motionValue(0); // how far the story has come: 0 is the first stop, 1 the last
+  grab = null; // the scroll bar is in the visitor's hand
+  bar = { x: 0, top: 0, bottom: 0 }; // where the middle of its thumb can be
   busy = false; // the curtain is travelling
   opening = null; // the opening animation, while it plays
   veil = motionValue(0);
   veilColour = motionValue("#000");
   onLand = () => {};
-  onEdge = () => {};
+  onFar = () => {};
   frame = 0;
   tickAt = 0;
   settleTimer = 0;
@@ -191,10 +194,15 @@ export const scroll = new class {
   wheel = new WheelReader();
   touch = null;
   subs = new Set();
-  now = { id: "start", i: 0, n: STORY.start.stops.length, left: "dark", right: "dark", bottom: "dark" };
+  now = { id: "start", i: 0, n: STORY.start.stops.length, left: "dark", right: "dark", bottom: "dark", bar: "dark" };
 
   get goal() {
     return this.move ? this.move.to : this.index;
+  }
+
+  /* The time of the last stop, so the length of the whole film. */
+  get length() {
+    return this.stopTimes[STOPS.length - 1];
   }
 
   /* ----- layout ----- */
@@ -217,6 +225,11 @@ export const scroll = new class {
     this.vh = document.getElementById("vh-probe")?.offsetHeight || window.innerHeight;
     const from = window.scrollY;
     const width = this.vw = window.innerWidth;
+    const line = document.querySelector(".bar-line")?.getBoundingClientRect();
+    if (line) {
+      const half = document.querySelector(".bar-thumb").offsetHeight / 2;
+      this.bar = { x: line.left + line.width / 2, top: line.top + half, bottom: line.bottom - half };
+    }
     this.knots = [];
     this.stopTimes = [];
     let time = 0;
@@ -292,7 +305,7 @@ export const scroll = new class {
 
   /* One gesture. */
   step(dir) {
-    if (this.held || this.busy) {
+    if (this.held || this.busy || this.grab) {
       return;
     }
     if (this.opening) {
@@ -346,9 +359,8 @@ export const scroll = new class {
   /* Go somewhere at once. The curtain hides this. */
   place(to, fromOpening = false) {
     clearTimeout(this.settleTimer);
-    if (to && this.opening) {
-      this.opening.done = true;
-      this.opening = null;
+    if (to) {
+      this.opening?.end();
     }
     this.move = null;
     this.next = 0;
@@ -412,11 +424,15 @@ export const scroll = new class {
         }
         this.put();
       }
+    } else if (this.grab) {
+      if (this.grab.behind) {
+        this.follow(dt);
+      }
     } else if (Math.abs(window.scrollY - this.y) > 2) {
       this.movedByOthers();
     }
     this.update();
-    if (this.move && !this.frame) {
+    if ((this.move || this.grab?.behind) && !this.frame) {
       this.frame = requestAnimationFrame(this.tick);
     }
   };
@@ -440,6 +456,99 @@ export const scroll = new class {
     this.veil.set(1 - u);
     if (u >= 1) {
       this.land();
+    }
+  }
+
+  /* ----- the scroll bar: at is a height on it, 0 at the top and 1 at the bottom ----- */
+
+  stopAt(at) {
+    return this.nearest(at * this.length);
+  }
+
+  /* It is taken. Whatever was playing stops where it is. */
+  take(at) {
+    clearTimeout(this.settleTimer);
+    this.opening?.end();
+    this.grab = { from: this.goal, time: this.time, seen: this.time, behind: false, timer: 0 };
+    this.move = null;
+    this.next = 0;
+    this.veil.set(0);
+    this.at.set(at);
+  }
+
+  /* It is dragged, and the page follows. */
+  drag(at) {
+    const { grab } = this;
+    if (!grab) {
+      return;
+    }
+    this.at.set(at);
+    grab.time = at * this.length;
+    if (this.still || TOUCH) {
+      grab.timer ||= setTimeout(this.catchUp, TIME.catchUp);
+    } else {
+      grab.behind = true;
+      this.wake();
+    }
+  }
+
+  /* On phones and with reduced motion only whole stops are shown, and none while the hand is rushing past them:
+     the name beside the thumb says where it is. */
+  catchUp = () => {
+    const { grab } = this;
+    if (!grab) {
+      return;
+    }
+    const rushing = Math.abs(grab.time - grab.seen) > TIME.skip;
+    const near = this.nearest(grab.time);
+    grab.seen = grab.time;
+    grab.timer = rushing ? setTimeout(this.catchUp, TIME.catchUp) : 0;
+    if (!rushing && near !== this.index) {
+      this.place(near);
+    }
+  };
+
+  /* Everywhere else the film runs under the hand, a moment behind it, so a slow drag looks smooth. */
+  follow(dt) {
+    const gap = this.grab.time - this.time;
+    this.grab.behind = Math.abs(gap) > 1 && Math.abs(gap) < TIME.skip;
+    this.time = this.grab.behind ? this.time + gap * (1 - Math.exp(-dt / TIME.follow)) : this.grab.time;
+    this.put();
+    const near = this.nearest(this.time);
+    if (near !== this.index) {
+      this.index = near;
+      this.aim();
+    }
+  }
+
+  /* It is let go. The page rests on the nearest stop. A short pull goes on to the next one, as one gesture does. */
+  drop() {
+    const { from, time, timer } = this.grab;
+    const near = this.nearest(time);
+    const next = from + Math.sign(time - this.stopTimes[from]);
+    const to = near === from && part(time, this.stopTimes[from], this.stopTimes[next]) > 0.15 ? next : near;
+    this.grab = null;
+    clearTimeout(timer);
+    if (!this.still && !TOUCH) {
+      this.time = time;
+      this.play(to);
+    } else if (!this.still && Math.abs(to - this.index) < 2) {
+      this.play(to);
+    } else {
+      this.place(to);
+      this.onLand(to);
+    }
+  }
+
+  /* The bar was pressed beside the thumb, and let go again: go there. Close by, that is the next stop in that direction. */
+  jump(at, point) {
+    const { from } = this.grab;
+    const to = this.stopAt(at);
+    this.grab = null;
+    if (Math.abs(to - from) < 2) {
+      this.play(clamp(from + Math.sign(at * this.length - this.time), 0, STOPS.length - 1));
+    } else {
+      this.onFar(to, { from: point, color: this.list.find(e => e.id === STOPS[to].id).background });
     }
   }
 
@@ -507,7 +616,11 @@ export const scroll = new class {
     if (!this.list.length) {
       return;
     }
-    let { id, left, right, bottom } = this.now;
+    if (!this.grab) {
+      this.at.set(clamp(this.time / this.length));
+    }
+    let { id, left, right, bottom, bar } = this.now;
+    const thumb = mix(this.bar.top, this.bar.bottom, this.at.get());
     this.list.forEach((scene, k) => {
       const screens = (this.y - scene.top) / this.vh;
       const enter = scene.pre ? clamp(screens / scene.pre) : 1;
@@ -527,14 +640,17 @@ export const scroll = new class {
       if (!k || enter >= open.bottom) {
         bottom = scene.tone;
       }
+      if (!k || enter >= 1 || enter > 0 && enter >= (this.still ? open.right : this.reaches(scene.wipe, this.bar.x, thumb, this.vw))) {
+        bar = scene.tone;
+      }
     });
     // One answer to "which section and which stop is this", for the dots, the logo, the menu and the address.
     const near = STOPS[this.nearest(this.time)];
     const n = STORY[id].stops.length;
     const i = near.id === id ? near.i : near.i === 0 ? n - 1 : 0;
     const now = this.now;
-    if (id !== now.id || i !== now.i || left !== now.left || right !== now.right || bottom !== now.bottom) {
-      this.now = { id, i, n, left, right, bottom };
+    if (id !== now.id || i !== now.i || left !== now.left || right !== now.right || bottom !== now.bottom || bar !== now.bar) {
+      this.now = { id, i, n, left, right, bottom, bar };
       this.subs.forEach(e => e());
     }
   }
@@ -657,7 +773,7 @@ export const scroll = new class {
   };
 
   onKey = e => {
-    if (this.held || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.target?.closest?.(TYPING_AREAS)) {
+    if (this.held || this.grab || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.target?.closest?.(TYPING_AREAS)) {
       return;
     }
     const space = e.key === " " || e.key === "Spacebar";
@@ -676,7 +792,7 @@ export const scroll = new class {
     if (dir) {
       this.step(dir);
     } else {
-      this.onEdge(edge);
+      this.onFar(edge);
     }
   };
 }();

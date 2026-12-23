@@ -1,7 +1,7 @@
-import { AnimatePresence, React, motion, useMotionValueEvent, jsxRuntime } from "./vendor.js";
+import { AnimatePresence, React, motion, useMotionValueEvent, useTransform, jsxRuntime } from "./vendor.js";
 import { useSettings, visionLabels } from "./settings.js";
 import { links, menuWords, projectById, projects, quickWords, skills, stories, storyWords, tools, tryWords } from "./words.js";
-import { EASE, TIME } from "./motion.js";
+import { EASE, GESTURE, STOPS, TIME, clamp } from "./motion.js";
 import { scroll, useNow } from "./scroll.js";
 import { closeSheet, closing, openSheet, opener, travelTo, useRoute } from "./go.js";
 import { ContactLinks, DotButton, NMark, Phone, VisionSwitch, nJoined, tint } from "./parts.js";
@@ -30,8 +30,8 @@ export function Cursor() {
       o.classList.add("has-dot");
       n.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
       n.dataset.seen = "1";
-      let i = e.target?.closest?.("a, button, [data-cursor], label, input, iframe");
-      let s = i?.matches("input, iframe");
+      let i = e.target?.closest?.("a, button, [data-cursor], label, input, iframe, .bar");
+      let s = i?.matches("input, iframe, .bar");
       n.dataset.hide = s ? "1" : "";
       a(!!i && !s);
       r(i?.dataset?.cursor ?? "");
@@ -204,6 +204,121 @@ export function ProjectRail({
       className: "rail-name",
       "aria-hidden": "true",
       children: i >= 0 ? projects[i].name : ""
+    })]
+  });
+}
+
+/* The scroll bar. Drag the thumb and the page follows; press anywhere else on the bar to go there.
+   It is only for a mouse or a finger: on a keyboard the arrows, Home and End do the same. */
+export function ScrollBar({ hidden }) {
+  const { bar: tone } = useNow();
+  const bar = React.useRef(null);
+  const tip = React.useRef(null);
+  const press = React.useRef(null); // the press that is going on
+  const [held, setHeld] = React.useState(false);
+  const [name, setName] = React.useState("");
+  const moved = useTransform(scroll.at, at => `translateY(${at * 100}%)`);
+  const box = name => bar.current.querySelector(name).getBoundingClientRect();
+
+  /* The height on the bar that belongs to the pointer, and the name of the section there. */
+  const read = (e, from = 0) => {
+    const { top, height } = box(".bar-line");
+    const half = box(".bar-thumb").height / 2;
+    const y = clamp(e.clientY - from, top + half, top + height - half);
+    tip.current.style.transform = `translateY(${y - bar.current.getBoundingClientRect().top}px)`;
+    const at = (y - top - half) / (height - 2 * half);
+    const { id } = STOPS[scroll.stopAt(at)];
+    setName(scroll.list.find(e => e.id === id)?.name ?? "");
+    return at;
+  };
+
+  const down = e => {
+    if (press.current || e.button || scroll.held || scroll.busy) {
+      return;
+    }
+    const { top, bottom } = box(".bar-thumb");
+    const finger = e.pointerType === "touch";
+    const onThumb = finger || e.clientY >= top && e.clientY <= bottom;
+    const now = press.current = { x: e.clientX, y: e.clientY, onThumb, from: onThumb ? e.clientY - (top + bottom) / 2 : 0, waiting: finger };
+    bar.current.setPointerCapture(e.pointerId);
+    if (finger) {
+      now.timer = setTimeout(() => {
+        now.waiting = false;
+        scroll.touch = null; // from here on it is no swipe
+        setHeld(true);
+        read({ clientY: now.y }, now.from);
+      }, GESTURE.hold);
+      return;
+    }
+    setHeld(true);
+    now.at = read(e, now.from);
+    if (!onThumb) {
+      scroll.take(now.at);
+    }
+  };
+
+  const move = e => {
+    const now = press.current;
+    if (!now) {
+      if (e.pointerType === "mouse") {
+        read(e);
+      }
+      return;
+    }
+    const far = Math.abs(e.clientY - now.y);
+    if (now.waiting) {
+      if (far > GESTURE.swipe / 3) {
+        clearTimeout(now.timer);
+        press.current = null;
+      }
+      return;
+    }
+    if (!now.dragging && far < GESTURE.drag) {
+      return;
+    }
+    if (!now.dragging && now.onThumb) {
+      scroll.take(scroll.at.get());
+    }
+    now.dragging = true;
+    scroll.drag(read(e, now.from));
+  };
+
+  const up = e => {
+    const now = press.current;
+    if (!now || e.type === "lostpointercapture" && e.target !== bar.current) {
+      return;
+    }
+    press.current = null;
+    clearTimeout(now.timer);
+    setHeld(false);
+    if (now.dragging) {
+      scroll.drop();
+    } else if (!now.onThumb) {
+      scroll.jump(now.at, now);
+    }
+  };
+
+  return jsxs("div", {
+    ref: bar,
+    className: "bar",
+    "aria-hidden": "true",
+    "data-tone": tone,
+    "data-show": hidden ? "" : "1",
+    "data-held": held ? "1" : "",
+    onPointerDown: down,
+    onPointerMove: move,
+    onPointerUp: up,
+    onPointerCancel: up,
+    onLostPointerCapture: up,
+    onMouseDown: e => e.preventDefault(),
+    children: [jsx("i", { className: "bar-line" }), jsx(motion.div, {
+      className: "bar-run",
+      style: { transform: moved },
+      children: jsx("i", { className: "bar-thumb" })
+    }), jsx("span", {
+      ref: tip,
+      className: "bar-tip",
+      children: name
     })]
   });
 }

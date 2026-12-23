@@ -195,9 +195,10 @@ scroll.onLand = stop => {
     write("replaceState", stop);
   }
 };
-scroll.onEdge = stop => {
+// Home, End and the scroll bar can go a long way at once.
+scroll.onFar = (stop, options) => {
   if (stop !== scroll.goal) {
-    travel(stop);
+    travel(stop, options);
   }
 };
 

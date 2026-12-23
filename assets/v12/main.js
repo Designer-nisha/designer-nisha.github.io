@@ -4,7 +4,7 @@ import { SettingsProvider } from "./settings.js";
 import { DotCanvas } from "./dots.js";
 import { Curtain, openSheet, useRoute } from "./go.js";
 import { ScrollArea } from "./parts.js";
-import { Cursor, Header, ProjectRail, Sheets } from "./shell.js";
+import { Cursor, Header, ProjectRail, ScrollBar, Sheets } from "./shell.js";
 import { About, End, Giottus, Glide, Hello, HowIWork, Metro, More, Sanchar, TokenDrift } from "./sections.js";
 
 const { Fragment, jsx, jsxs } = jsxRuntime;
@@ -33,6 +33,8 @@ function App() {
         children: [jsx(Hello, {}), jsx(HowIWork, {}), jsx(Glide, {}), jsx(Giottus, {}), jsx(TokenDrift, {}), jsx(Metro, {}), jsx(Sanchar, {}), jsx(About, {}), jsx(More, {}), jsx(End, {})]
       })
     }), jsx(ProjectRail, {
+      hidden: e
+    }), jsx(ScrollBar, {
       hidden: e
     }), jsx(Sheets, {}), jsx(Curtain, {}), jsx(Cursor, {})]
   });

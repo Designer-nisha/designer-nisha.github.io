@@ -14,6 +14,9 @@ export const TIME = {
   fadeIn: 210, // ...and the new ones come in
   recolour: 480, // the colour picture changing when the switch is used
   pick: 420, // to the stop that belongs to a control, such as a position of Glide's dial
+  follow: 80, // the scroll bar is dragged: the page glides after it, this far behind
+  catchUp: 90, // ...or, on phones and with reduced motion, looks this often whether the hand has slowed down
+  skip: 2500, // a longer stretch of the story than this is skipped, not played
   introHurry: 5, // a scroll during the opening finishes it this much faster
   read: 3400, // TokenDrift: time to read the first sentence under the lens, before the second takes its place
   question: 350, // one question on the Sanchar card giving way to the next
@@ -38,7 +41,9 @@ export const GESTURE = {
   quiet: 150, // ms without wheel events: the next one is a new gesture
   again: 400, // ms before a second push during a move counts
   endless: 4000, // ms of steady rolling with no pause at all: take another step, so nobody gets stuck
-  settle: 140 // ms after the page was moved some other way (find in page, a screen reader)
+  settle: 140, // ms after the page was moved some other way (find in page, a screen reader)
+  drag: 3, // px the scroll bar must be moved
+  hold: 180 // ms a finger must rest on the scroll bar to take it: a quick swipe there is still a swipe
 };
 
 export const EASE = {
@@ -66,7 +71,7 @@ export const SPRING = {
 
 /* Letters that grow bolder. Every weight in between is a new cut of the font, which a phone needs about 10 ms to
    make. So letters use a fixed set of weights, and on touch screens the small labels change at once. */
-const TOUCH = globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
+export const TOUCH = globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
 const WEIGHT_STEP = TOUCH ? 40 : 5;
 export const weight = (from, to, u) => `"wght" ${to - Math.round((to - from) * (1 - u) / WEIGHT_STEP) * WEIGHT_STEP}`;
 

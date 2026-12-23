@@ -73,6 +73,7 @@ export function Scene({
     if (p.current) {
       return scroll.add({
         id: e,
+        name: t,
         el: p.current,
         tone: n,
         pre: v,
@@ -88,7 +89,7 @@ export function Scene({
         ...w
       });
     }
-  }, [e, n, v, f, y, w, g, _, c, l]);
+  }, [e, t, n, v, f, y, w, g, _, c, l]);
   // A section opens as a circle, or fades in when motion is off. Both values are always set: one that is taken
   // away when the visitor changes the mode would stay on the page as it was, and hide the section.
   let T = useTransform(w.enter, e => {
