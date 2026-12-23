@@ -3,14 +3,16 @@
    and always finishes. The scroll position is still the truth: every scene draws itself from where the film is. */
 
 import { React, motionValue } from "./vendor.js";
-import { GESTURE, STOPS, STORY, TIME, clamp, mix, pace, part, smooth, stopOf } from "./motion.js";
+import { GESTURE, STOPS, STORY, TIME, clamp, easeOut, mix, pace, part, smooth, stopOf } from "./motion.js";
 
 /* The page rests on whole steps of 4px, as the section heights in site.css do: whole pixels at every Windows scaling. */
 const wholeStep = y => Math.ceil(y / 4) * 4;
 
 /* ---------- the circle that opens each section ---------- */
 
+/* First a small dot appears, then it opens. Where the page already shows that dot (Glide), it opens at once. */
 const WIPE_DOT = 0.16;
+const DOT_SIZE = 11;
 
 function circleCover(e, t, n, r, i) {
   let a = (e, t) => {
@@ -28,7 +30,7 @@ function circleCover(e, t, n, r, i) {
   return (a(n - e, r - t) + a(e, r - t) + a(e, t) + a(n - e, t)) / (n * r);
 }
 
-export function coverRadius(e, t, n, r, i) {
+function coverRadius(e, t, n, r, i) {
   let a = Math.hypot(Math.max(e, n - e), Math.max(t, r - t));
   if (i <= 0) {
     return 0;
@@ -49,9 +51,20 @@ export function coverRadius(e, t, n, r, i) {
   return (o + s) / 2;
 }
 
-export const wipeCover = e => smooth(part(e, WIPE_DOT, 1));
-const wipeWhenCovered = e => WIPE_DOT + 0.84 * (0.5 - Math.sin(Math.asin(1 - 2 * clamp(e)) / 3));
-const HALF_OPEN = wipeWhenCovered(0.5);
+const opensFrom = wipe => wipe.dot ? 0 : WIPE_DOT;
+
+/* The radius of the circle, in px, when a section has opened this far. */
+export function wipeRadius(wipe, enter, width, height) {
+  const dot = wipe.dot ? 0 : DOT_SIZE * easeOut(part(enter, 0, 0.12));
+  return dot + coverRadius(wipe.x * 0.01 * width, wipe.y * 0.01 * height, width, height, smooth(part(enter, opensFrom(wipe), 1)));
+}
+
+/* The other way round: how far a section has opened when its circle covers this much of the screen. */
+function wipeWhenCovered(wipe, cover) {
+  return mix(opensFrom(wipe), 1, 0.5 - Math.sin(Math.asin(1 - 2 * clamp(cover)) / 3));
+}
+const FADED_IN = { half: 0.7, left: 0.7, right: 0.7, bottom: 0.7 }; // the same moments with reduced motion
+
 export const LENGTH_SCALE = 0.75;
 export const WIPE_SCREENS = 1.75;
 
@@ -209,7 +222,8 @@ export const scroll = new class {
     let time = 0;
     for (const scene of this.list) {
       scene.top = scene.el.getBoundingClientRect().top + from;
-      scene.corners = scene.wipe && {
+      scene.open = scene.wipe && {
+        half: wipeWhenCovered(scene.wipe, 0.5),
         left: this.reaches(scene.wipe, 60, 44, width),
         right: this.reaches(scene.wipe, width - 60, 44, width),
         bottom: this.reaches(scene.wipe, width / 2, this.vh - 24, width)
@@ -238,10 +252,10 @@ export const scroll = new class {
   };
 
   /* How far a section must open before its circle reaches a point on the screen. */
-  reaches({ x, y }, px, py, width) {
-    const cx = x * 0.01 * width;
-    const cy = y * 0.01 * this.vh;
-    return wipeWhenCovered(circleCover(cx, cy, width, this.vh, Math.hypot(cx - px, cy - py)));
+  reaches(wipe, px, py, width) {
+    const cx = wipe.x * 0.01 * width;
+    const cy = wipe.y * 0.01 * this.vh;
+    return wipeWhenCovered(wipe, circleCover(cx, cy, width, this.vh, Math.hypot(cx - px, cy - py)));
   }
 
   yAt(time) {
@@ -500,8 +514,8 @@ export const scroll = new class {
       scene.enter.set(enter);
       scene.p.set(clamp((screens - scene.pre) / scene.len));
       scene.exit.set(clamp((screens - scene.pre - scene.len) / (scene.post || 1)));
-      const open = this.still ? { left: 0.7, right: 0.7, bottom: 0.7 } : scene.corners;
-      if (!k || enter >= HALF_OPEN) {
+      const open = this.still ? FADED_IN : scene.open;
+      if (!k || enter >= open.half) {
         id = scene.id;
       }
       if (!k || enter >= open.left) {

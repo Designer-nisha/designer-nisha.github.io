@@ -90,7 +90,9 @@ export const helloWords = {
     line: "So I put things in a line.",
     circle: "I look at it from every side.",
     arc: "Then I cut.",
-    five: "Until only the good part is left."
+    five: "Until only the good part is left.",
+    count: "Five projects.",
+    show: "Let me show you."
   }
 };
 

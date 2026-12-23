@@ -1040,9 +1040,24 @@ html.is-flood .hud-end {
 .mess-say.is-ring>* {
   max-width:7.2em;
 }
+.mess-word {
+  white-space:nowrap;
+  letter-spacing:-.02em;
+  z-index:4;
+  padding:.5em .3em;
+  font-size:clamp(1.05rem,min(2.4vw,4.8svh),2.6rem);
+  font-weight:820;
+  line-height:1;
+  position:absolute;
+  top:calc(50% + clamp(12px,2.4svh,22px));
+  translate:-50%;
+}
 @media (max-width:760px),(max-width:1100px) and (orientation:portrait) {
   .mess-say.is-ring>* {
     font-size:1.55rem;
+  }
+  .mess-word {
+    font-size:clamp(1.05rem,3.6vw,2.2rem);
   }
 }
 .dial {

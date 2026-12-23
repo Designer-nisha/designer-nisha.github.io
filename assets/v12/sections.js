@@ -334,9 +334,18 @@ function messLayout(e, t) {
     arcS: n ? 1.35 : 1.42,
     five: s,
     fiveS: n ? 1.02 : 1.72,
+    dot: n ? 11 : 15,
     phone: n
   };
 }
+
+/* The five projects are named one after the other, from left to right. 0: not yet, 1: named. */
+const NAMED = [0.956, 0.985];
+const named = (at, i) => {
+  let all = NAMED[1] - NAMED[0];
+  let from = NAMED[0] + all * STAGGER.named * i / (projects.length - 1);
+  return part(at, from, from + all * (1 - STAGGER.named));
+};
 
 const mixCard = (e, t, n) => ({
   x: mix(e.x, t.x, n),
@@ -458,12 +467,19 @@ function useMovingCards(layout, still) {
         });
         return;
       }
-      // The five that stay close into dots of their project's colour.
-      let dot = easeInOut(part(at, 0.915, 0.992));
+      // The five that stay close into dots of their project's colour. Each one beats once when it is named.
+      let dot = smooth(part(at, 0.915, 0.95));
+      let beat = still ? 1 : 1 + 0.3 * Math.sin(Math.PI * named(at, card.keep));
       write(el, written[i], {
-        clipPath: dot ? `circle(${mix(Math.hypot(layout.cw, layout.ch) / 2, 11 / layout.fiveS, dot)}px at 50% 50%)` : "none"
+        clipPath: dot ? `circle(${mix(Math.hypot(layout.cw, layout.ch) / 2, layout.dot / layout.fiveS, dot) * beat}px at 50% 50%)` : "none"
       });
-      el.lastElementChild.style.opacity = smooth(part(dot, 0.25, 0.75));
+      let colour = smooth(part(dot, 0.25, 0.75));
+      el.lastElementChild.style.opacity = colour;
+      el.firstElementChild.style.visibility = colour < 1 ? "" : "hidden"; // the dot covers the picture: no need to draw it
+      let label = dot > 0.9 ? "Go" : "";
+      if (written[i].label !== label) {
+        el.dataset.cursor = written[i].label = label;
+      }
     });
     draw();
     let stop = [p, enter].map(e => e.on("change", draw));
@@ -564,7 +580,8 @@ function HowIWorkScene() {
         children: helloWords.mess.arc
       })
     }), jsx(Beat, {
-      at: [0.84, 1],
+      at: [0.84, 0.935],
+      leave: 0.02,
       words: true,
       className: "mess-say is-high",
       children: jsx("p", {
@@ -574,7 +591,58 @@ function HowIWorkScene() {
         },
         children: helloWords.mess.five
       })
-    })]
+    }), jsx(Beat, {
+      at: [0.945, 1],
+      fade: 0.012,
+      words: true,
+      className: "mess-say is-high",
+      children: jsxs("p", {
+        className: "t-title w-easy",
+        children: [jsx("b", {
+          className: "w-hard",
+          children: helloWords.mess.count
+        }), " ", helloWords.mess.show]
+      })
+    }), projects.map((e, t) => jsx(ProjectWord, {
+      project: e,
+      i: t,
+      at: a.five[t]
+    }, e.id))]
+  });
+}
+
+/* What each project is about, in one plain word under its dot. It can be pressed like the dot itself. */
+function ProjectWord({
+  project: e,
+  i: t,
+  at: n
+}) {
+  let {
+    p: r
+  } = useScene();
+  let {
+    still: i
+  } = useSettings();
+  let a = useTransform(r, e => smooth(named(e, t)));
+  let o = useTransform(a, e => i ? 0 : (1 - e) * 16);
+  let s = useTransform(a, e => e > 0.6 ? "auto" : "none");
+  return jsx(motion.p, {
+    className: "mess-word",
+    "data-cursor": "Go",
+    style: {
+      left: `${n}%`,
+      opacity: a,
+      y: o,
+      pointerEvents: s
+    },
+    onClick: t => travelTo(e.id, {
+      color: `var(--c-${e.id})`,
+      from: {
+        x: t.clientX,
+        y: t.clientY
+      }
+    }),
+    children: e.word
   });
 }
 
@@ -791,7 +859,8 @@ export function Glide() {
     len: 5,
     wipe: {
       x: t,
-      y: 50
+      y: 50,
+      dot: true
     },
     covered: true,
     background: "var(--c-glide)",

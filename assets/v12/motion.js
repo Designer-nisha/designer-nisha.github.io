@@ -52,6 +52,7 @@ export const EASE = {
 export const STAGGER = {
   burst: 0.12, name: 0.55, messy: 0.6, clear: 0.7, // Hello
   plate: 0.7, greyOut: 0.9, switchOn: 0.35, recolour: 0.9, // Giottus Futures
+  named: 0.7, // How I work: the five projects are named one after the other
   crowd: 0.8, // Chennai Metro
   portrait: 0.6, // About
   five: 0.6 // One more thing
@@ -105,9 +106,9 @@ export const STORY = {
       { at: [0.291, 0.334], ms: 1000 }, // the line
       { at: [0.58, 0.58], ms: 1200 }, // the circle
       { at: [0.75, 0.75], ms: 1000 }, // then I cut
-      { at: [0.902, 0.914], ms: 1200 } // five left
-    ],
-    out: 620
+      { at: [0.902, 0.914], ms: 1200 }, // five left
+      { via: [[0.95, 1200]], at: [0.985, 0.996], ms: 1900 } // they close into dots, and each gets one plain word
+    ]
   },
   glide: {
     stops: [

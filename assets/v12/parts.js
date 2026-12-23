@@ -2,7 +2,7 @@ import { React, cn, motion, motionValue, useTransform, jsxRuntime } from "./vend
 import { part, smooth, weight } from "./motion.js";
 import { useSettings, visionLabels } from "./settings.js";
 import { links, person, projects } from "./words.js";
-import { LENGTH_SCALE, WIPE_SCREENS, coverRadius, scroll, wipeCover } from "./scroll.js";
+import { LENGTH_SCALE, WIPE_SCREENS, scroll, wipeRadius } from "./scroll.js";
 import { openSheet } from "./go.js";
 
 const { Fragment, jsx, jsxs } = jsxRuntime;
@@ -61,6 +61,7 @@ export function Scene({
   } = useSettings();
   let g = i ? i.x : null;
   let _ = i?.y ?? 50;
+  let c = i?.dot ?? false;
   let v = i ? WIPE_SCREENS : 0;
   let y = a ? WIPE_SCREENS : 0;
   let w = React.useMemo(() => ({
@@ -80,13 +81,14 @@ export function Scene({
         top: 0,
         wipe: g === null ? undefined : {
           x: g,
-          y: _
+          y: _,
+          dot: c
         },
         background: l,
         ...w
       });
     }
-  }, [e, n, v, f, y, w, g, _, l]);
+  }, [e, n, v, f, y, w, g, _, c, l]);
   // A section opens as a circle, or fades in when motion is off. Both values are always set: one that is taken
   // away when the visitor changes the mode would stay on the page as it was, and hide the section.
   let T = useTransform(w.enter, e => {
@@ -96,10 +98,9 @@ export function Scene({
     if (e <= 0) {
       return "circle(0px)";
     }
-    let t = scroll.vw;
-    let n = scroll.vh;
-    let r = g ?? 50;
-    return `circle(${11 * (1 - (1 - part(e, 0, 0.12)) ** 3) + coverRadius(r * 0.01 * t, _ * 0.01 * n, t, n, wipeCover(e))}px at ${r}% ${_}%)`;
+    let t = { x: g ?? 50, y: _, dot: c };
+    // The middle is measured on the part of the screen that is always visible, as everything inside a section is.
+    return `circle(${wipeRadius(t, e, scroll.vw, scroll.vh)}px at ${t.x}% ${_}svh)`;
   });
   let E = useTransform(w.enter, e => h ? part(e, 0.4, 1) : 1);
   let ee = useTransform(w.exit, e => h ? 1 : 1 - e * 0.09);
@@ -334,16 +335,18 @@ export function ContactLinks({
   });
 }
 
-function beatOpacity(e, [t, n], r = 0.045) {
+function beatOpacity(e, [t, n], r, o) {
   let i = t <= 0 ? 1 : smooth(part(e, t, t + r));
-  let a = n >= 1 ? 1 : 1 - smooth(part(e, n - r, n));
+  let a = n >= 1 ? 1 : 1 - smooth(part(e, n - o, n));
   return Math.min(i, a);
 }
 
-/* Something that is on screen for part of a section. words: only text, so presses go through to what is behind it. */
+/* Something that is on screen for part of a section. fade: how long it takes to come, and to leave unless leave says so.
+   words: only text, so presses go through to what is behind it. */
 export function Beat({
   at: e,
   fade: t = 0.045,
+  leave: h = t,
   rise: n = 26,
   words = false,
   className: r,
@@ -356,12 +359,12 @@ export function Beat({
     still: c
   } = useSettings();
   let l = o ?? s.p;
-  let u = useTransform(l, n => beatOpacity(n, e, t));
-  let d = useTransform(l, r => c ? 0 : r < (e[0] + e[1]) / 2 ? e[0] <= 0 ? 0 : (1 - smooth(part(r, e[0], e[0] + t))) * n : e[1] >= 1 ? 0 : -smooth(part(r, e[1] - t, e[1])) * n);
+  let u = useTransform(l, n => beatOpacity(n, e, t, h));
+  let d = useTransform(l, r => c ? 0 : r < (e[0] + e[1]) / 2 ? e[0] <= 0 ? 0 : (1 - smooth(part(r, e[0], e[0] + t))) * n : e[1] >= 1 ? 0 : -smooth(part(r, e[1] - h, e[1])) * n);
   let f = useTransform(u, e => e > 0.5 ? "auto" : "none");
   return jsx(motion.div, {
     className: cn("beat", r),
-    "data-at": `${e[0] + t} ${e[1] - t}`,
+    "data-at": `${e[0] + t} ${e[1] - h}`,
     style: {
       ...i,
       opacity: u,
