@@ -60,6 +60,13 @@ export function SettingsProvider({
     return e ? e === "1" : window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   });
   React.useEffect(() => {
+    // Follow the computer's own setting, unless the visitor chose here.
+    let system = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let follow = () => readSetting("nisha-still") || i(system.matches);
+    system.addEventListener("change", follow);
+    return () => system.removeEventListener("change", follow);
+  }, []);
+  React.useEffect(() => {
     document.documentElement.dataset.vision = t;
   }, [t]);
   React.useEffect(() => {

@@ -3,7 +3,7 @@ import { EASE, SPRING, TIME, clamp, easeInOut, easeOut, isPhone, mix, part, seed
 import { useSettings } from "./settings.js";
 import { aboutWords, endWords, giottusWords, glideWords, helloWords, links, metroWords, moreWords, person, projectById, projects, sancharWords, skills, tokenWords } from "./words.js";
 import { dots, dotDisc, dotDust, dotSky, dotsFromPhoto, dotsFromPoints, dotsFromWords, dotsInCircles, platePoints, rgb, useDotShapes, useDots } from "./dots.js";
-import { scroll } from "./scroll.js";
+import { scroll, useGoal } from "./scroll.js";
 import { travelTo } from "./go.js";
 import { Beat, DotButton, Narration, Phone, Scene, VisionSwitch, WeightText, nJoined, nPoints, useFontsReady, useScene, useViewport } from "./parts.js";
 import { Smoke } from "./smoke.js";
@@ -244,6 +244,7 @@ function HelloScene() {
     }), jsxs(motion.button, {
       type: "button",
       className: "scrollcue",
+      "data-at": "0 0.05",
       style: {
         opacity: g
       },
@@ -766,8 +767,6 @@ export function Glide() {
 }
 
 const DIAL_FROM = 0.46;
-const MODES_FROM = 0.535; // from here the phone shows what the dial says
-const modeAt = e => e < 0.62 ? 0 : e < 0.75 ? 1 : 2;
 const FIRST_MODE = 3; // "You pay" is Glide's fourth stop
 
 function GlideScene() {
@@ -777,31 +776,12 @@ function GlideScene() {
   let {
     still: t
   } = useSettings();
-  let [now, setNow] = React.useState(() => ({
-    mode: modeAt(e.get()),
-    dial: e.get() >= MODES_FROM
-  }));
-  let [picked, setPicked] = React.useState(null);
-  useMotionValueEvent(e, "change", e => {
-    let mode = modeAt(e);
-    let dial = e >= MODES_FROM;
-    if (mode !== now.mode || dial !== now.dial) {
-      setNow({
-        mode,
-        dial
-      });
-    }
-    if (picked !== null && (scroll.goal !== stopOf("glide", FIRST_MODE + picked) || mode === picked && e >= 0.6)) {
-      setPicked(null);
-    }
-  });
-  // Turning the dial by hand moves the story to that mode's stop, so the two can never disagree.
-  let pick = t => {
-    setPicked(t);
-    scroll.pick(stopOf("glide", FIRST_MODE + t));
-  };
-  let n = picked ?? now.mode;
-  let o = now.dial || picked !== null ? glideWords.modes[n].key : "meet";
+  // The dial and the phone play by themselves, starting the moment a step to their stop begins.
+  let goal = useGoal() - stopOf("glide", FIRST_MODE);
+  let n = clamp(goal, 0, 2);
+  let o = goal < 0 ? "meet" : glideWords.modes[n].key;
+  // Turning the dial by hand is a step to that mode's stop, so the two can never disagree.
+  let pick = t => scroll.pick(stopOf("glide", FIRST_MODE + t));
   let l = useTransform(e, e => `${(1 - easeOut(part(e, 0.2, 0.36))) * 112}svh`);
   let u = useTransform(e, e => t ? 1 : easeOut(part(e, 0.17, 0.36)));
   return jsxs(Fragment, {
@@ -1256,8 +1236,10 @@ function TokenDriftScene() {
   });
   let m = useMotionValue(50);
   let h = useMotionValue(50);
-  let g = useSpring(m, SPRING.lens);
-  let _ = useSpring(h, SPRING.lens);
+  let glideX = useSpring(m, SPRING.lens);
+  let glideY = useSpring(h, SPRING.lens);
+  let g = n ? m : glideX;
+  let _ = n ? h : glideY;
   let v = useMotionTemplate`circle(${useTransform(useTransform(e, e => easeOut(part(e, 0.27, 0.36)) * (1 - smooth(part(e, 0.9, 0.97)))), e => `calc(var(--lens) * ${n ? Math.min(1, e * 4) : e})`)} at ${g}px ${_}px)`;
   let y = e => {
     let t = l.current?.querySelector(`[data-val="${e}"]`);

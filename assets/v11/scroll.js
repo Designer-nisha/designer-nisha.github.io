@@ -61,7 +61,7 @@ export class WheelReader {
   dir = 0;
   sum = 0;
   back = 0;
-  fired = -1;
+  fired = -Infinity;
   peak = 0;
   low = 0;
   recent = [];
@@ -69,7 +69,7 @@ export class WheelReader {
     this.dir = dir;
     this.sum = 0;
     this.back = 0;
-    this.fired = -1;
+    this.fired = -Infinity;
     this.recent = [];
   }
   fire(time, speed) {
@@ -84,7 +84,7 @@ export class WheelReader {
     if (!dir) {
       return 0;
     }
-    if (time - this.last > GESTURE.quiet) {
+    if (time - this.last > GESTURE.quiet && time - this.fired > GESTURE.again) {
       this.begin(dir);
     }
     this.last = time;
@@ -104,7 +104,7 @@ export class WheelReader {
       this.recent.shift();
     }
     const speed = this.recent.reduce((sum, e) => sum + e[1], 0);
-    if (this.fired < 0) {
+    if (this.fired === -Infinity) {
       this.sum += size;
       return this.sum < GESTURE.wheel ? 0 : this.fire(time, speed);
     }
@@ -119,6 +119,7 @@ export class WheelReader {
   }
 }
 
+const zoomedIn = () => (window.visualViewport?.scale ?? 1) > 1.01;
 const FREE_AREAS = "[data-free], .dial-knob, .smoke";
 const TYPING_AREAS = "input, textarea, select, [contenteditable='true'], [contenteditable=''], [role='radiogroup'], [role='slider'], [role='tablist'], [role='listbox'], [role='menu']";
 
@@ -262,7 +263,7 @@ export const scroll = new class {
       } else if (dir !== move.dir) {
         this.next = 0;
         this.play(move.dir > 0 ? move.to - 1 : move.to + 1);
-      } else if (performance.now() - move.began > GESTURE.again) {
+      } else {
         this.next = dir;
         move.rate = TIME.hurry;
       }
@@ -276,15 +277,16 @@ export const scroll = new class {
 
   play(to, { ms, onSwap } = {}) {
     if (this.still) {
-      this.move = { to, dir: Math.sign(to - this.index) || 1, fade: true, spent: 0, rate: 1, began: performance.now(), onSwap };
+      this.move = { to, dir: Math.sign(to - this.index) || 1, fade: true, spent: 0, rate: 1, onSwap };
       this.veilColour.set(this.list.find(e => e.id === STOPS[to].id)?.background ?? "#000");
     } else {
       const start = this.time;
       const end = this.stopTimes[to];
-      this.move = { to, dir: Math.sign(end - start) || 1, start, end, total: Math.max(TIME.shortest, ms ?? Math.abs(end - start)), spent: 0, rate: 1, began: performance.now() };
+      this.move = { to, dir: Math.sign(end - start) || 1, start, end, total: Math.max(TIME.shortest, ms ?? Math.abs(end - start)), spent: 0, rate: 1 };
     }
     clearTimeout(this.settleTimer);
     this.wake();
+    this.aim();
   }
 
   /* A control inside a scene was used: go to the stop it stands for. */
@@ -316,6 +318,7 @@ export const scroll = new class {
     }
     this.put();
     this.update();
+    this.aim();
   }
 
   land() {
@@ -387,7 +390,7 @@ export const scroll = new class {
       this.put();
       return;
     }
-    const u = clamp((move.spent - TIME.fadeOut) / TIME.fadeIn);
+    const u = clamp((move.spent - TIME.fadeOut - 50) / TIME.fadeIn);
     this.veil.set(1 - u);
     if (u >= 1) {
       this.land();
@@ -396,6 +399,11 @@ export const scroll = new class {
 
   /* Find in page, a middle click or a screen reader can move the page too. Follow, then rest on a stop. */
   movedByOthers() {
+    if (zoomedIn()) {
+      // Someone is looking closer. Stay on this stop while they move around in it.
+      this.put();
+      return;
+    }
     this.y = window.scrollY;
     this.time = this.timeAt(this.y);
     clearTimeout(this.settleTimer);
@@ -406,7 +414,7 @@ export const scroll = new class {
       const from = this.index;
       const moved = this.y - this.yAt(this.stopTimes[from]);
       const near = this.nearest(this.time);
-      const to = near === from && Math.abs(moved) > 24 ? clamp(from + Math.sign(moved), 0, STOPS.length - 1) : near;
+      const to = zoomedIn() ? from : near === from && Math.abs(moved) > 24 ? clamp(from + Math.sign(moved), 0, STOPS.length - 1) : near;
       this.play(to);
     }, GESTURE.settle);
   }
@@ -473,6 +481,11 @@ export const scroll = new class {
     }
   }
 
+  /* The stop we are heading for. Things that play by themselves (Glide's dial and phone) start with the step. */
+  aim() {
+    this.subs.forEach(e => e());
+  }
+
   subscribe = e => {
     this.subs.add(e);
     return () => {
@@ -480,6 +493,7 @@ export const scroll = new class {
     };
   };
   snapshot = () => this.now;
+  target = () => this.goal;
 
   /* ----- input ----- */
 
@@ -526,8 +540,7 @@ export const scroll = new class {
   };
 
   onTouchStart = e => {
-    const zoomed = (window.visualViewport?.scale ?? 1) > 1.01;
-    if (this.held || zoomed || e.touches.length !== 1) {
+    if (this.held || zoomedIn() || e.touches.length !== 1) {
       this.touch = null;
       return;
     }
@@ -564,7 +577,7 @@ export const scroll = new class {
     }
     const up = touch.y - e.changedTouches[0].clientY;
     const across = touch.x - e.changedTouches[0].clientX;
-    const quick = Math.abs(up) / Math.max(1, e.timeStamp - touch.at) > 0.35;
+    const quick = Math.abs(up) / Math.max(1, e.timeStamp - touch.at) > 0.3;
     const far = Math.abs(up) > (touch.free ? 60 : 16);
     // A short flick counts. On the smoke only a quick upright swipe does, so it can still be played with.
     if (quick && far && Math.abs(up) > Math.abs(across) * (touch.free ? 2 : 1.2)) {
@@ -597,4 +610,5 @@ export const scroll = new class {
   };
 }();
 
+export const useGoal = () => React.useSyncExternalStore(scroll.subscribe, scroll.target);
 export const useNow = () => React.useSyncExternalStore(scroll.subscribe, scroll.snapshot);

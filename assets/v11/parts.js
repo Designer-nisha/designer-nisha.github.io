@@ -118,8 +118,8 @@ export function Scene({
       marginTop: i ? "-275lvh" : undefined
     },
     onFocusCapture: t => {
-      let n = t.target.closest("[data-at]")?.dataset.at;
-      if (!n || !t.target.matches(":focus-visible")) {
+      let n = t.target.closest("[data-at]")?.dataset.at ?? "0 1";
+      if (!t.target.matches(":focus-visible")) {
         return;
       }
       let [r, i] = n.split(" ").map(Number);
