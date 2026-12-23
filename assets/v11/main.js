@@ -1,4 +1,5 @@
-import { React, ReactDOM, jsxRuntime } from "./vendor.js";
+import { ReactDOM, jsxRuntime } from "./vendor.js";
+import { CSS_TIME } from "./motion.js";
 import { SettingsProvider } from "./settings.js";
 import { DotCanvas } from "./dots.js";
 import { Curtain, openSheet, useRoute } from "./go.js";
@@ -8,11 +9,12 @@ import { About, End, Giottus, Glide, Hello, HowIWork, Metro, More, Sanchar, Toke
 
 const { Fragment, jsx, jsxs } = jsxRuntime;
 
+for (const [name, value] of Object.entries(CSS_TIME)) {
+  document.documentElement.style.setProperty(name, value);
+}
+
 function App() {
   let e = useRoute().sheet !== "none";
-  React.useEffect(() => {
-    document.documentElement.classList.add("is-ready");
-  }, []);
   return jsxs(Fragment, {
     children: [jsx("a", {
       inert: e,

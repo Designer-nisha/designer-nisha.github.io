@@ -1,10 +1,10 @@
 import { AnimatePresence, React, animate, cn, motion, useAnimationFrame, useMotionTemplate, useMotionValue, useMotionValueEvent, useSpring, useTransform, jsxRuntime } from "./vendor.js";
-import { clamp, easeInOut, easeOut, isPhone, mix, part, seeded, smooth } from "./motion.js";
+import { EASE, SPRING, TIME, clamp, easeInOut, easeOut, isPhone, mix, part, seeded, smooth, stopOf } from "./motion.js";
 import { useSettings } from "./settings.js";
 import { aboutWords, endWords, giottusWords, glideWords, helloWords, links, metroWords, moreWords, person, projectById, projects, sancharWords, skills, tokenWords } from "./words.js";
-import { dotDisc, dotDust, dotSky, dotsFromPhoto, dotsFromPoints, dotsFromWords, dotsInCircles, platePoints, rgb, useDotShapes, useDots } from "./dots.js";
+import { dots, dotDisc, dotDust, dotSky, dotsFromPhoto, dotsFromPoints, dotsFromWords, dotsInCircles, platePoints, rgb, useDotShapes, useDots } from "./dots.js";
 import { scroll } from "./scroll.js";
-import { goTo } from "./go.js";
+import { travelTo } from "./go.js";
 import { Beat, DotButton, Narration, Phone, Scene, VisionSwitch, WeightText, nJoined, nPoints, useFontsReady, useScene, useViewport } from "./parts.js";
 import { Smoke } from "./smoke.js";
 
@@ -26,6 +26,15 @@ export function Hello() {
     children: jsx(HelloScene, {})
   });
 }
+
+function endOpening(opening) {
+  opening.done = true;
+  scroll.opening = null;
+  hideFirstDot();
+}
+
+// The dot in index.html stands in until the page can draw its own.
+const hideFirstDot = () => document.documentElement.classList.add("is-ready");
 
 function HelloScene() {
   let {
@@ -64,23 +73,30 @@ function HelloScene() {
       easy: dotsFromWords([s.current], WHITE)
     };
   }, [r, i]);
-  let v = React.useRef({
-    t: 0,
-    last: 0,
-    done: false
-  });
+  let v = React.useRef(null);
   let y = React.useRef(null);
-  React.useEffect(() => {
-    if (e || window.scrollY > 40 || window.location.hash.length > 2) {
-      v.current.done = true;
+  React.useLayoutEffect(() => {
+    // The opening plays once, only on a fresh visit to the first screen. scroll.js holds the first gesture until it ends.
+    let play = () => {
+      v.current = {
+        t: 0,
+        last: 0,
+        hurry: false,
+        done: false
+      };
+      scroll.opening = v.current;
+    };
+    if (!v.current) {
+      play();
+      if (e || scroll.index || window.location.hash.length > 1) {
+        endOpening(v.current);
+      }
+    } else if (e) {
+      endOpening(v.current);
     }
     let t = () => {
       if (!e) {
-        v.current = {
-          t: 0,
-          last: 0,
-          done: false
-        };
+        play();
       }
     };
     window.addEventListener("nisha:replay", t);
@@ -96,9 +112,11 @@ function HelloScene() {
     }
     if (!i) {
       y.current = null;
-      if (!r) {
+      if (!r || !dots.off) {
         return;
       }
+      // No dots in this browser: plain words that fade.
+      endOpening(a);
       c.set(1 - smooth(part(o, 0.14, 0.24)));
       l.set(smooth(part(o, 0.28, 0.36)) * (1 - smooth(part(o, 0.54, 0.62))));
       u.set(smooth(part(o, 0.64, 0.74)) * (1 - smooth(part(n.get(), 0.02, 0.25))));
@@ -109,7 +127,8 @@ function HelloScene() {
     if (!a.done) {
       let t = a.last ? Math.min((e - a.last) / 1000, 0.05) : 0;
       a.last = e;
-      a.t += t * (o > 0.01 ? 3.5 : 1);
+      a.t += t * (a.hurry ? TIME.introHurry : 1);
+      hideFirstDot();
       let n = a.t;
       let r = part(n, INTRO_START, 1.5);
       let s = part(n, 1.38, 3.15);
@@ -140,7 +159,7 @@ function HelloScene() {
         };
       }
       if (n >= INTRO_END) {
-        a.done = true;
+        endOpening(a);
       }
       return;
     }
@@ -228,7 +247,7 @@ function HelloScene() {
       style: {
         opacity: g
       },
-      onClick: () => scroll.go("start", 0.45),
+      onClick: () => scroll.step(1),
       "aria-label": "Scroll to start the story",
       children: [jsx("span", {
         children: "Scroll"
@@ -412,7 +431,6 @@ function cardAt(e, t, n, r, i) {
 export function HowIWork() {
   return jsx(Scene, {
     id: "mess",
-    rest: [0.063, 0.535, 0.943],
     label: "How I work",
     tone: "dark",
     len: 5,
@@ -428,7 +446,7 @@ export function HowIWork() {
 
 function HowIWorkScene() {
   let {
-    p: e,
+    p: progress,
     enter: t,
     view: n
   } = useScene();
@@ -440,12 +458,6 @@ function HowIWorkScene() {
     let [e, t] = i.split("x").map(Number);
     return messLayout(e, Math.min(t, n.current?.querySelector(".scene-safe")?.offsetHeight ?? t));
   }, [i, n]);
-  let o = useSpring(e, {
-    stiffness: 110,
-    damping: 26,
-    mass: 0.5
-  });
-  let s = r ? e : o;
   let c = useTransform(t, [0, 0.1, 0.3, 0.42], [0, 1, 1, 0]);
   return jsxs(Fragment, {
     children: [jsx(motion.i, {
@@ -459,7 +471,7 @@ function HowIWorkScene() {
       children: cards.map((e, n) => jsx(MessCard, {
         card: e,
         i: n,
-        P: s,
+        P: progress,
         enter: t,
         L: a,
         still: r
@@ -552,8 +564,7 @@ function MessCard({
       clipPath: p,
       pointerEvents: h
     },
-    onClick: t => goTo(e.id, {
-      still: a,
+    onClick: t => travelTo(e.id, {
       color: `var(--c-${e.id})`,
       from: {
         x: t.clientX || window.innerWidth / 2,
@@ -605,8 +616,7 @@ const dialAngles = [222, 314, 406];
 function Dial({
   options: e,
   value: t,
-  onPick: n,
-  onGrab: r
+  onPick: n
 }) {
   let {
     still: i
@@ -623,12 +633,7 @@ function Dial({
       l.set(dialAngles[t]);
       return;
     }
-    let e = animate(l, dialAngles[t], {
-      type: "spring",
-      stiffness: 170,
-      damping: 19,
-      mass: 0.9
-    });
+    let e = animate(l, dialAngles[t], SPRING.dial);
     return () => e.stop();
   }, [t, s, i, l]);
   let u = useTransform(l, e => `${DIAL_X + Math.cos(e * Math.PI / 180) * DIAL_R}%`);
@@ -670,7 +675,6 @@ function Dial({
         onPointerDown: e => {
           e.currentTarget.setPointerCapture(e.pointerId);
           c(true);
-          r?.();
         },
         onPointerMove: e => {
           if (!s) {
@@ -697,7 +701,6 @@ function Dial({
         }
         i.preventDefault();
         let s = (t + a + e.length) % e.length;
-        r?.();
         n(s);
         o.current[s]?.focus();
       },
@@ -717,10 +720,7 @@ function Dial({
             left: `${DIAL_X + Math.cos(a) * DIAL_R * 1.33}%`,
             top: `${DIAL_Y + Math.sin(a) * DIAL_R * 1.33}%`
           },
-          onClick: () => {
-            r?.();
-            n(i);
-          },
+          onClick: () => n(i),
           children: e.name
         }, e.key);
       })
@@ -761,12 +761,14 @@ export function Glide() {
     covered: true,
     background: "var(--c-glide)",
     className: "glide",
-    rest: [0.133, 0.61, 0.86],
     children: jsx(GlideScene, {})
   });
 }
 
 const DIAL_FROM = 0.46;
+const MODES_FROM = 0.535; // from here the phone shows what the dial says
+const modeAt = e => e < 0.62 ? 0 : e < 0.75 ? 1 : 2;
+const FIRST_MODE = 3; // "You pay" is Glide's fourth stop
 
 function GlideScene() {
   let {
@@ -775,28 +777,31 @@ function GlideScene() {
   let {
     still: t
   } = useSettings();
-  let [n, r] = React.useState(0);
-  let [i, a] = React.useState(false);
-  let [o, s] = React.useState("meet");
+  let [now, setNow] = React.useState(() => ({
+    mode: modeAt(e.get()),
+    dial: e.get() >= MODES_FROM
+  }));
+  let [picked, setPicked] = React.useState(null);
   useMotionValueEvent(e, "change", e => {
-    let t = e < 0.62 ? 0 : e < 0.75 ? 1 : 2;
-    if (!i && t !== n) {
-      r(t);
+    let mode = modeAt(e);
+    let dial = e >= MODES_FROM;
+    if (mode !== now.mode || dial !== now.dial) {
+      setNow({
+        mode,
+        dial
+      });
     }
-    if (i && e < 0.4) {
-      a(false);
-    }
-    let c = e < DIAL_FROM ? "meet" : glideWords.modes[i ? n : t].key;
-    if (c !== o) {
-      s(c);
+    if (picked !== null && (scroll.goal !== stopOf("glide", FIRST_MODE + picked) || mode === picked && e >= 0.6)) {
+      setPicked(null);
     }
   });
-  let c = t => {
-    r(t);
-    if (e.get() >= 0.42000000000000004) {
-      s(glideWords.modes[t].key);
-    }
+  // Turning the dial by hand moves the story to that mode's stop, so the two can never disagree.
+  let pick = t => {
+    setPicked(t);
+    scroll.pick(stopOf("glide", FIRST_MODE + t));
   };
+  let n = picked ?? now.mode;
+  let o = now.dial || picked !== null ? glideWords.modes[n].key : "meet";
   let l = useTransform(e, e => `${(1 - easeOut(part(e, 0.2, 0.36))) * 112}svh`);
   let u = useTransform(e, e => t ? 1 : easeOut(part(e, 0.17, 0.36)));
   return jsxs(Fragment, {
@@ -841,8 +846,7 @@ function GlideScene() {
       children: jsx(Dial, {
         options: glideWords.modes,
         value: n,
-        onPick: c,
-        onGrab: () => a(true)
+        onPick: pick
       })
     }), jsx(motion.div, {
       className: "glide-phone",
@@ -854,7 +858,7 @@ function GlideScene() {
         now: o
       })
     }), jsxs(Beat, {
-      at: [0.5, 1],
+      at: [0.53, 1],
       className: "glide-dots",
       children: [jsxs(DotButton, {
         to: "try",
@@ -916,7 +920,6 @@ export function Giottus() {
     covered: true,
     background: "var(--c-giottus)",
     className: "giottus has-corner",
-    rest: [0.088, 0.335, 0.708, 0.965],
     children: jsx(GiottusScene, {})
   });
 }
@@ -954,14 +957,16 @@ function GiottusScene() {
   let f = React.useRef({
     from: r,
     to: r,
-    t: 1
+    t: 1,
+    last: 0
   });
   React.useEffect(() => {
     if (d.current !== r) {
       f.current = {
         from: d.current,
         to: r,
-        t: 0
+        t: 0,
+        last: 0
       };
       d.current = r;
     }
@@ -1011,7 +1016,7 @@ function GiottusScene() {
       grey: l(i, plateSafe.grey.word, plateSafe.grey.field)
     };
   }, [a, o]);
-  useDots(() => {
+  useDots(now => {
     let r = m.current;
     if (!r) {
       return null;
@@ -1024,7 +1029,8 @@ function GiottusScene() {
     }
     let c = f.current;
     if (c.t < 1) {
-      c.t = Math.min(1, c.t + (i ? 1 : 0.035));
+      c.t = i ? 1 : Math.min(1, c.t + (c.last ? Math.min(now - c.last, 50) : 16) / TIME.recolour);
+      c.last = now;
     }
     let l = d.current === "grey";
     let u = l ? r.seenGrey : r.seen;
@@ -1217,7 +1223,6 @@ export function TokenDrift() {
     covered: true,
     background: "var(--c-tokendrift)",
     className: "token has-corner",
-    rest: [0.118, 0.388, 0.97],
     children: jsx(TokenDriftScene, {})
   });
 }
@@ -1251,16 +1256,8 @@ function TokenDriftScene() {
   });
   let m = useMotionValue(50);
   let h = useMotionValue(50);
-  let g = useSpring(m, {
-    stiffness: 260,
-    damping: 30,
-    mass: 0.6
-  });
-  let _ = useSpring(h, {
-    stiffness: 260,
-    damping: 30,
-    mass: 0.6
-  });
+  let g = useSpring(m, SPRING.lens);
+  let _ = useSpring(h, SPRING.lens);
   let v = useMotionTemplate`circle(${useTransform(useTransform(e, e => easeOut(part(e, 0.27, 0.36)) * (1 - smooth(part(e, 0.9, 0.97)))), e => `calc(var(--lens) * ${n ? Math.min(1, e * 4) : e})`)} at ${g}px ${_}px)`;
   let y = e => {
     let t = l.current?.querySelector(`[data-val="${e}"]`);
@@ -1440,7 +1437,7 @@ function TokenDriftScene() {
         }) : tokenWords.left[c]]
       })]
     }), jsx(Beat, {
-      at: [0.36, 1],
+      at: [0.335, 1],
       className: "corner",
       children: jsxs(DotButton, {
         to: "tokendrift",
@@ -1491,7 +1488,6 @@ export function Metro() {
     covered: true,
     background: "var(--c-metro)",
     className: "metro has-corner",
-    rest: [0.15, 0.498, 0.955],
     children: jsx(MetroScene, {})
   });
 }
@@ -1763,7 +1759,6 @@ function CoachSign({
 export function Sanchar() {
   return jsx(Scene, {
     id: "sanchar",
-    rest: [0.103, 0.732, 0.965],
     label: "Sanchar Saathi",
     tone: "flood",
     len: 5,
@@ -1967,7 +1962,7 @@ function AskCard() {
     },
     transition: {
       duration: 0.35,
-      ease: [0.2, 0.8, 0.2, 1]
+      ease: EASE.swift
     }
   };
   return jsxs("div", {
@@ -2323,7 +2318,7 @@ function AboutScene() {
   });
   useMotionValueEvent(e, "change", f);
   let p = useTransform(e, e => r ? part(e, 0.16, 0.17) : easeOut(part(e, 0.16, 0.34)));
-  let m = useTransform(e, e => r ? -Math.round(e * 190 / 60) * 60 : -e * 190);
+  let m = useTransform(e, e => r ? -Math.round(e * 190 / 60) * 60 : -190 * (part(e, 0, 0.34) * 0.34 + part(e, 0.455, 0.645) * 0.305));
   let h = React.useMemo(() => skills.map((e, t) => ({
     title: e.name,
     note: e.note,
@@ -2444,14 +2439,13 @@ const nReached = nSpots.map((e, t) => {
   return nLengths.slice(0, n).reduce((e, t) => e + t, 0) / nLength;
 });
 
-const N_DRAW = [0.44, 0.6];
+const N_DRAW = [0.42, 0.555];
 const nWordSides = ["bl", "tl", "mid", "br", "tr"];
 
 export function More() {
   return jsx(Scene, {
     id: "more",
     label: "One more thing",
-    knock: false,
     tone: "dark",
     len: 5.5,
     wipe: {
@@ -2461,7 +2455,6 @@ export function More() {
     covered: true,
     background: "#000",
     className: "more",
-    rest: [0.05, 0.53, 0.703, 0.875],
     children: jsx(MoreScene, {})
   });
 }
@@ -2755,7 +2748,6 @@ export function End() {
   return jsx(Scene, {
     id: "end",
     label: "Say hello",
-    knock: false,
     tone: "dark",
     len: 0.7,
     wipe: {
@@ -2846,9 +2838,7 @@ function EndScene() {
           className: "end-again",
           onClick: t => {
             let n = t.currentTarget.getBoundingClientRect();
-            goTo("start", {
-              at: 0,
-              still: e,
+            travelTo("start", {
               color: "#000",
               from: {
                 x: n.left + n.width / 2,

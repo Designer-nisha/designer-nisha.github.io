@@ -364,8 +364,9 @@ void main() {
   o = vec4(vCol.rgb * a, a);
 }`;
 
-const dots = new class {
+export const dots = new class {
   ok = false;
+  off = false; // this browser cannot draw them
   canvas = null;
   gl = null;
   prog = null;
@@ -390,6 +391,7 @@ const dots = new class {
       premultipliedAlpha: true
     });
     if (!t) {
+      this.off = true;
       return;
     }
     let n = (e, n) => {
@@ -403,6 +405,7 @@ const dots = new class {
     t.attachShader(r, n(t.FRAGMENT_SHADER, DOT_FRAGMENT));
     t.linkProgram(r);
     if (!t.getProgramParameter(r, t.LINK_STATUS)) {
+      this.off = true;
       console.warn("Dots are off:", t.getProgramInfoLog(r));
       return;
     }

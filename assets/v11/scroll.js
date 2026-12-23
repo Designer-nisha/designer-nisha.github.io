@@ -1,5 +1,11 @@
-import { Lenis, React } from "./vendor.js";
-import { clamp, easeInOut, part, smooth } from "./motion.js";
+/* The only thing that moves the page.
+   The page is one long film with stops (see STORY in motion.js). One gesture plays the film to the next stop,
+   and always finishes. The scroll position is still the truth: every scene draws itself from where the film is. */
+
+import { React, motionValue } from "./vendor.js";
+import { GESTURE, STOPS, STORY, TIME, clamp, mix, pace, part, smooth } from "./motion.js";
+
+/* ---------- the circle that opens each section ---------- */
 
 const WIPE_DOT = 0.16;
 
@@ -42,312 +48,431 @@ export function coverRadius(e, t, n, r, i) {
 
 export const wipeCover = e => smooth(part(e, WIPE_DOT, 1));
 const wipeWhenCovered = e => WIPE_DOT + 0.84 * (0.5 - Math.sin(Math.asin(1 - 2 * clamp(e)) / 3));
+const HALF_OPEN = wipeWhenCovered(0.5);
 export const LENGTH_SCALE = 0.75;
 export const WIPE_SCREENS = 1.75;
+
+/* ---------- reading gestures ---------- */
+
+/* Turns the stream of wheel events into gestures. One push on a trackpad, or one roll of a mouse wheel,
+   is one gesture, however long it coasts afterwards. Returns 1, -1 or 0 for each event. */
+export class WheelReader {
+  last = -Infinity;
+  dir = 0;
+  sum = 0;
+  back = 0;
+  fired = -1;
+  peak = 0;
+  low = 0;
+  recent = [];
+  begin(dir) {
+    this.dir = dir;
+    this.sum = 0;
+    this.back = 0;
+    this.fired = -1;
+    this.recent = [];
+  }
+  fire(time, speed) {
+    this.fired = time;
+    this.peak = this.low = speed;
+    this.back = 0;
+    return this.dir;
+  }
+  read(delta, time) {
+    const dir = Math.sign(delta);
+    const size = Math.abs(delta);
+    if (!dir) {
+      return 0;
+    }
+    if (time - this.last > GESTURE.quiet) {
+      this.begin(dir);
+    }
+    this.last = time;
+    if (dir !== this.dir) {
+      // A tiny twitch the other way is noise. A real turn is a new gesture.
+      this.back += size;
+      if (this.back < GESTURE.wheel) {
+        return 0;
+      }
+      const back = this.back;
+      this.begin(dir);
+      this.sum = back - size;
+    }
+    this.back = 0;
+    this.recent.push([time, size]);
+    while (time - this.recent[0][0] > 100) {
+      this.recent.shift();
+    }
+    const speed = this.recent.reduce((sum, e) => sum + e[1], 0);
+    if (this.fired < 0) {
+      this.sum += size;
+      return this.sum < GESTURE.wheel ? 0 : this.fire(time, speed);
+    }
+    if (speed >= this.peak) {
+      this.peak = this.low = speed;
+    }
+    this.low = Math.min(this.low, speed);
+    const since = time - this.fired;
+    const pushedAgain = since > GESTURE.again && this.low < this.peak * 0.5 && speed > this.low * 2 + 80;
+    const neverStops = since > GESTURE.endless && speed > this.peak * 0.7;
+    return pushedAgain || neverStops ? this.fire(time, speed) : 0;
+  }
+}
+
 const FREE_AREAS = "[data-free], .dial-knob, .smoke";
 const TYPING_AREAS = "input, textarea, select, [contenteditable='true'], [contenteditable=''], [role='radiogroup'], [role='slider'], [role='tablist'], [role='listbox'], [role='menu']";
 
-function autoStops(e, t) {
-  let n = [];
-  let r = [];
-  for (let [t, i] of e) {
-    let e = clamp(t);
-    let a = clamp(i);
-    if (a - e >= 0.004) {
-      n.push([e, a]);
-    } else if (i >= t - 0.001) {
-      r.push((e + a) / 2);
-    }
-  }
-  let i = [...new Set(n.flat())].sort((e, t) => e - t);
-  let a = [];
-  for (let e = 0; e + 1 < i.length; e++) {
-    let t = i[e];
-    let r = i[e + 1];
-    let o = (t + r) / 2;
-    let s = n.flatMap(([e, t], n) => e <= o && o <= t ? [n] : []);
-    if (s.length) {
-      a.push({
-        a: t,
-        b: r,
-        on: s
-      });
-    }
-  }
-  let o = (e, t) => e.length < t.length && e.every(e => t.includes(e));
-  let s = a.filter((e, n) => {
-    let r = a[n - 1];
-    let i = a[n + 1];
-    return r && r.b === e.a && o(e.on, r.on) || i && i.a === e.b && o(e.on, i.on) ? false : !t.some(t => t >= e.a && t <= e.b);
-  });
-  let c = [...s.map(e => (e.a + e.b) / 2), ...t, ...r.filter(e => !s.some(t => e >= t.a && e <= t.b) && !t.some(t => Math.abs(t - e) < 0.02))];
-  return [...new Set(c.map(e => Math.round(e * 1000) / 1000))].sort((e, t) => e - t);
-}
+/* ---------- the film ---------- */
 
 export const scroll = new class {
   vh = 900;
-  lenis = null;
   list = [];
-  raf = 0;
-  lastY = -1;
-  dirty = true;
-  subs = new Set();
-  now = {
-    id: "start",
-    left: "dark",
-    right: "dark",
-    bottom: "dark",
-    stop: {
-      id: "start",
-      i: -1,
-      n: 0,
-      knock: false
-    }
-  };
-  fades = false;
-  marks = new Map();
-  markId = 0;
-  cache = null;
-  held = false;
-  moving = false;
-  queued = 0;
-  stepAt = 0;
-  moveTimer = 0;
+  knots = []; // where the film is (px) at each moment (ms)
+  stopTimes = [];
+  opensAt = {}; // the moment each section has just opened
+  time = 0;
+  y = 0;
+  index = 0; // the stop we are on, or left last
+  move = null; // the move that is playing now
+  next = 0; // one remembered gesture
+  still = false; // reduced motion: fade between stops
+  held = false; // a menu or a case study is open
+  busy = false; // the curtain is travelling
+  opening = null; // the opening animation, while it plays
+  veil = motionValue(0);
+  veilColour = motionValue("#000");
+  onLand = () => {};
+  onEdge = () => {};
+  frame = 0;
+  tickAt = 0;
   settleTimer = 0;
-  wheel = {
-    last: 0,
-    abs: 0,
-    armed: true,
-    acc: 0
-  };
+  wheel = new WheelReader();
   touch = null;
-  bar = false;
-  start(e) {
-    this.stop();
-    this.fades = !e;
-    if (e) {
-      this.lenis = new Lenis({
-        lerp: 0.08,
-        wheelMultiplier: 0.95,
-        anchors: false
-      });
-    }
-    this.moving = false;
-    this.queued = 0;
-    let t = e => {
-      this.lenis?.raf(e);
-      this.update();
-      this.raf = requestAnimationFrame(t);
-    };
-    this.raf = requestAnimationFrame(t);
+  subs = new Set();
+  now = { id: "start", i: 0, n: STORY.start.stops.length, left: "dark", right: "dark", bottom: "dark" };
+
+  get goal() {
+    return this.move ? this.move.to : this.index;
   }
-  listen() {
-    window.addEventListener("wheel", this.onWheel, {
-      capture: true,
-      passive: false
-    });
-    window.addEventListener("touchstart", this.onTouchStart, {
-      capture: true,
-      passive: true
-    });
-    window.addEventListener("touchmove", this.onTouchMove, {
-      capture: true,
-      passive: false
-    });
-    window.addEventListener("touchend", this.onTouchEnd, {
-      capture: true
-    });
-    window.addEventListener("touchcancel", this.onTouchCancel, {
-      capture: true
-    });
-    window.addEventListener("keydown", this.onKey);
-    window.addEventListener("mousedown", this.onDown, {
-      capture: true
-    });
-    window.addEventListener("mouseup", this.onUp, {
-      capture: true
-    });
-  }
-  stop() {
-    cancelAnimationFrame(this.raf);
-    clearTimeout(this.moveTimer);
-    clearTimeout(this.settleTimer);
-    this.lenis?.destroy();
-    this.lenis = null;
-    window.removeEventListener("wheel", this.onWheel, {
-      capture: true
-    });
-    window.removeEventListener("touchstart", this.onTouchStart, {
-      capture: true
-    });
-    window.removeEventListener("touchmove", this.onTouchMove, {
-      capture: true
-    });
-    window.removeEventListener("touchend", this.onTouchEnd, {
-      capture: true
-    });
-    window.removeEventListener("touchcancel", this.onTouchCancel, {
-      capture: true
-    });
-    window.removeEventListener("keydown", this.onKey);
-    window.removeEventListener("mousedown", this.onDown, {
-      capture: true
-    });
-    window.removeEventListener("mouseup", this.onUp, {
-      capture: true
-    });
-  }
-  add(e) {
-    this.list.push(e);
-    this.list.sort((e, t) => e.el.compareDocumentPosition(t.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
-    this.changed();
+
+  /* ----- layout ----- */
+
+  add(scene) {
+    this.list.push(scene);
+    this.list.sort((a, b) => a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+    this.measure();
     return () => {
-      this.list = this.list.filter(t => t !== e);
-      this.changed();
+      this.list = this.list.filter(e => e !== scene);
     };
   }
-  mark(e, t, n) {
-    let r = this.marks.get(e) ?? new Map();
-    this.marks.set(e, r);
-    let i = ++this.markId;
-    r.set(i, [t, n]);
-    this.changed();
-    return () => {
-      r.delete(i);
-      this.changed();
-    };
-  }
-  changed() {
-    this.cache = null;
-    this.dirty = true;
-  }
+
+  /* Called on load and on every size change. Moments stay the same, only pixels change,
+     so the visitor keeps their place when a window is resized or a phone is turned. */
   measure = () => {
-    let e = document.getElementById("vh-probe");
-    this.vh = e?.offsetHeight || window.innerHeight;
-    let t = window.scrollY;
-    for (let e of this.list) {
-      e.top = e.el.getBoundingClientRect().top + t;
-    }
-    this.changed();
-  };
-  stops() {
-    if (this.cache) {
-      return this.cache;
-    }
-    let e = [{
-      id: this.list[0]?.id ?? "start",
-      kind: "top",
-      y: 0,
-      i: -1,
-      n: 0,
-      v: 0
-    }];
-    for (let t of this.list) {
-      let n = t.rest ?? autoStops([...(this.marks.get(t.id)?.values() ?? [])], t.stops);
-      n.forEach((r, i) => e.push({
-        id: t.id,
-        kind: "beat",
-        y: t.top + (t.pre + t.len * r) * this.vh,
-        i,
-        n: n.length,
-        v: r
-      }));
-    }
-    let t = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-    for (let n of e) {
-      n.y = Math.round(Math.min(n.y, t));
-    }
-    e.sort((e, t) => e.y - t.y);
-    this.cache = e.filter((t, n) => n === 0 || t.y - e[n - 1].y > 8);
-    return this.cache;
-  }
-  nearest(e) {
-    let t = null;
-    for (let n of this.stops()) {
-      if (!t || Math.abs(n.y - e) < Math.abs(t.y - e)) {
-        t = n;
-      }
-    }
-    return t;
-  }
-  first(e) {
-    return this.stops().find(t => t.id === e && t.kind === "beat")?.v ?? 0.02;
-  }
-  toneBefore(e) {
-    let t = this.list.findIndex(t => t.id === e);
-    return this.list[t - 1]?.tone ?? "dark";
-  }
-  covers(e, t, n) {
-    if (!e.wipe) {
-      return -0.08;
-    }
-    if (this.fades) {
-      return 0.7;
-    }
-    let r = window.innerWidth;
-    let {
-      x: i,
-      y: a
-    } = e.wipe;
-    let o = i * 0.01 * r;
-    let s = a * 0.01 * this.vh;
-    return wipeWhenCovered(circleCover(o, s, r, this.vh, Math.hypot(o - t, s - n)));
-  }
-  update() {
-    let e = window.scrollY;
-    if (e === this.lastY && !this.dirty) {
+    if (this.list.length < Object.keys(STORY).length) {
       return;
     }
-    this.lastY = e;
-    this.dirty = false;
-    let t = window.innerWidth;
-    let {
-      id: n,
-      left: r,
-      right: i,
-      bottom: a
-    } = this.now;
-    let o = true;
-    for (let s of this.list) {
-      let c = (e - s.top) / this.vh;
-      let l = s.pre ? c / s.pre : c;
-      s.t.set(clamp(c, -1, s.pre + s.len + s.post + 1));
-      s.enter.set(s.pre ? clamp(l) : 1);
-      s.p.set(clamp((c - s.pre) / s.len));
-      s.exit.set(clamp((c - s.pre - s.len) / (s.post || 1)));
-      if (o || l >= 0.6) {
-        n = s.id;
-      }
-      if (o || l >= this.covers(s, 60, 44)) {
-        r = s.tone;
-      }
-      if (o || l >= this.covers(s, t - 60, 44)) {
-        i = s.tone;
-      }
-      if (o || l >= this.covers(s, t / 2, this.vh - 24)) {
-        a = s.tone;
-      }
-      o = false;
-    }
-    let s = this.nearest(e);
-    let c = this.now.stop;
-    let l = s && (s.id !== c.id || s.i !== c.i || s.n !== c.n || s.kind === "knock" !== c.knock) ? {
-      id: s.id,
-      i: s.i,
-      n: s.n,
-      knock: s.kind === "knock"
-    } : c;
-    if (n !== this.now.id || r !== this.now.left || i !== this.now.right || a !== this.now.bottom || l !== c) {
-      this.now = {
-        id: n,
-        left: r,
-        right: i,
-        bottom: a,
-        stop: l
+    this.vh = document.getElementById("vh-probe")?.offsetHeight || window.innerHeight;
+    const from = window.scrollY;
+    const width = window.innerWidth;
+    this.knots = [];
+    this.stopTimes = [];
+    let time = 0;
+    for (const scene of this.list) {
+      scene.top = scene.el.getBoundingClientRect().top + from;
+      scene.corners = scene.wipe && {
+        left: this.reaches(scene.wipe, 60, 44, width),
+        right: this.reaches(scene.wipe, width - 60, 44, width),
+        bottom: this.reaches(scene.wipe, width / 2, this.vh - 24, width)
       };
+      const at = p => scene.top + (scene.pre + scene.len * p) * this.vh;
+      const plan = STORY[scene.id];
+      time += scene.pre ? TIME.page : 0;
+      this.opensAt[scene.id] = time;
+      this.knots.push({ y: at(0), time });
+      for (const stop of plan.stops) {
+        for (const [p, ms] of stop.via ?? []) {
+          this.knots.push({ y: at(p), time: time += ms });
+        }
+        time += stop.ms;
+        this.knots.push({ y: at(stop.at[0]), time }, { y: at(stop.at[1]), time });
+        this.stopTimes.push(time);
+      }
+      this.knots.push({ y: at(1), time: time += plan.out ?? 0 });
+    }
+    if (!this.move) {
+      this.time = this.stopTimes[this.index];
+    }
+    this.put();
+    this.update();
+  };
+
+  /* How far a section must open before its circle reaches a point on the screen. */
+  reaches({ x, y }, px, py, width) {
+    const cx = x * 0.01 * width;
+    const cy = y * 0.01 * this.vh;
+    return wipeWhenCovered(circleCover(cx, cy, width, this.vh, Math.hypot(cx - px, cy - py)));
+  }
+
+  yAt(time) {
+    const k = this.knots.findIndex(e => e.time >= time);
+    if (k <= 0) {
+      return this.knots[k < 0 ? this.knots.length - 1 : 0]?.y ?? 0;
+    }
+    const a = this.knots[k - 1];
+    const b = this.knots[k];
+    return mix(a.y, b.y, (time - a.time) / (b.time - a.time));
+  }
+
+  timeAt(y) {
+    const k = this.knots.findIndex(e => e.y >= y);
+    if (k <= 0) {
+      return this.knots[k < 0 ? this.knots.length - 1 : 0]?.time ?? 0;
+    }
+    const a = this.knots[k - 1];
+    const b = this.knots[k];
+    return mix(a.time, b.time, (y - a.y) / (b.y - a.y || 1));
+  }
+
+  nearest(time) {
+    let best = 0;
+    this.stopTimes.forEach((e, i) => {
+      if (Math.abs(e - time) < Math.abs(this.stopTimes[best] - time)) {
+        best = i;
+      }
+    });
+    return best;
+  }
+
+  /* ----- moving ----- */
+
+  /* One gesture. */
+  step(dir) {
+    if (this.held || this.busy) {
+      return;
+    }
+    if (this.opening) {
+      this.opening.hurry = true;
+      return;
+    }
+    const move = this.move;
+    if (move) {
+      if (move.fade) {
+        this.next = dir;
+      } else if (dir !== move.dir) {
+        this.next = 0;
+        this.play(move.dir > 0 ? move.to - 1 : move.to + 1);
+      } else if (performance.now() - move.began > GESTURE.again) {
+        this.next = dir;
+        move.rate = TIME.hurry;
+      }
+      return;
+    }
+    const to = this.index + dir;
+    if (to >= 0 && to < STOPS.length) {
+      this.play(to);
+    }
+  }
+
+  play(to, { ms, onSwap } = {}) {
+    if (this.still) {
+      this.move = { to, dir: Math.sign(to - this.index) || 1, fade: true, spent: 0, rate: 1, began: performance.now(), onSwap };
+      this.veilColour.set(this.list.find(e => e.id === STOPS[to].id)?.background ?? "#000");
+    } else {
+      const start = this.time;
+      const end = this.stopTimes[to];
+      this.move = { to, dir: Math.sign(end - start) || 1, start, end, total: Math.max(TIME.shortest, ms ?? Math.abs(end - start)), spent: 0, rate: 1, began: performance.now() };
+    }
+    clearTimeout(this.settleTimer);
+    this.wake();
+  }
+
+  /* A control inside a scene was used: go to the stop it stands for. */
+  pick(to) {
+    if (this.still) {
+      this.place(to);
+      this.onLand(to);
+    } else {
+      this.next = 0;
+      this.play(to, { ms: 420 });
+    }
+  }
+
+  /* Go somewhere at once. The curtain hides this. */
+  place(to, fromOpening = false) {
+    clearTimeout(this.settleTimer);
+    if (to && this.opening) {
+      this.opening.done = true;
+      this.opening = null;
+    }
+    this.move = null;
+    this.next = 0;
+    this.index = to;
+    this.time = this.stopTimes[to] ?? 0;
+    const opens = this.opensAt[STOPS[to].id];
+    if (fromOpening && !this.still && STOPS[to].i === 0 && opens < this.time) {
+      this.time = opens;
+      this.play(to);
+    }
+    this.put();
+    this.update();
+  }
+
+  land() {
+    const { to } = this.move;
+    this.move = null;
+    this.index = to;
+    this.time = this.stopTimes[to];
+    const next = this.next;
+    this.next = 0;
+    if (next) {
+      this.step(next);
+    }
+    if (!this.move) {
+      this.onLand(to);
+    }
+  }
+
+  put() {
+    this.y = this.yAt(this.time);
+    window.scrollTo({ top: this.y, behavior: "instant" });
+  }
+
+  wake = () => {
+    if (!this.frame) {
+      this.tickAt = 0;
+      this.frame = requestAnimationFrame(this.tick);
+    }
+  };
+
+  tick = now => {
+    this.frame = 0;
+    // A slow frame makes the move a little longer, never a visible leap.
+    const dt = this.tickAt ? Math.min(now - this.tickAt, 50) : 16;
+    this.tickAt = now;
+    const move = this.move;
+    if (move) {
+      move.spent += dt * move.rate;
+      if (move.fade) {
+        this.fade(move);
+      } else {
+        const u = clamp(move.spent / move.total);
+        this.time = mix(move.start, move.end, pace(u));
+        if (u >= 1) {
+          this.land();
+        }
+        this.put();
+      }
+    } else if (Math.abs(window.scrollY - this.y) > 2) {
+      this.movedByOthers();
+    }
+    this.update();
+    if (this.move && !this.frame) {
+      this.frame = requestAnimationFrame(this.tick);
+    }
+  };
+
+  fade(move) {
+    if (move.spent < TIME.fadeOut) {
+      this.veil.set(move.spent / TIME.fadeOut);
+      return;
+    }
+    if (!move.swapped) {
+      move.swapped = true;
+      move.spent = TIME.fadeOut;
+      move.onSwap?.();
+      this.veil.set(1);
+      this.index = move.to;
+      this.time = this.stopTimes[move.to];
+      this.put();
+      return;
+    }
+    const u = clamp((move.spent - TIME.fadeOut) / TIME.fadeIn);
+    this.veil.set(1 - u);
+    if (u >= 1) {
+      this.land();
+    }
+  }
+
+  /* Find in page, a middle click or a screen reader can move the page too. Follow, then rest on a stop. */
+  movedByOthers() {
+    this.y = window.scrollY;
+    this.time = this.timeAt(this.y);
+    clearTimeout(this.settleTimer);
+    this.settleTimer = window.setTimeout(() => {
+      if (this.move || this.busy) {
+        return;
+      }
+      const from = this.index;
+      const moved = this.y - this.yAt(this.stopTimes[from]);
+      const near = this.nearest(this.time);
+      const to = near === from && Math.abs(moved) > 24 ? clamp(from + Math.sign(moved), 0, STOPS.length - 1) : near;
+      this.play(to);
+    }, GESTURE.settle);
+  }
+
+  /* A keyboard visitor reached a button that belongs to another moment: show that moment. */
+  show(id, from, to) {
+    const now = STOPS[this.goal];
+    const fits = ({ at }) => at[1] >= from && at[0] <= to;
+    if (now.id === id && fits(now) && !this.move) {
+      this.put();
+      return;
+    }
+    const all = STOPS.map((stop, k) => ({ ...stop, k })).filter(e => e.id === id);
+    const best = all.find(fits) ?? all.reduce((a, b) => Math.abs(b.at[0] - from) < Math.abs(a.at[0] - from) ? b : a);
+    this.place(best.k);
+    this.onLand(best.k);
+    // Some browsers bring the button into view themselves, just after this.
+    requestAnimationFrame(() => this.move || this.put());
+  }
+
+  hold(held) {
+    this.held = held;
+    this.next = 0;
+    document.documentElement.classList.toggle("is-held", held);
+  }
+
+  /* ----- telling everyone where we are ----- */
+
+  update() {
+    const width = this.list.length;
+    if (!width) {
+      return;
+    }
+    let { id, left, right, bottom } = this.now;
+    this.list.forEach((scene, k) => {
+      const screens = (this.y - scene.top) / this.vh;
+      const enter = scene.pre ? clamp(screens / scene.pre) : 1;
+      scene.t.set(clamp(screens, -1, scene.pre + scene.len + scene.post + 1));
+      scene.enter.set(enter);
+      scene.p.set(clamp((screens - scene.pre) / scene.len));
+      scene.exit.set(clamp((screens - scene.pre - scene.len) / (scene.post || 1)));
+      const open = this.still ? { left: 0.7, right: 0.7, bottom: 0.7 } : scene.corners;
+      if (!k || enter >= HALF_OPEN) {
+        id = scene.id;
+      }
+      if (!k || enter >= open.left) {
+        left = scene.tone;
+      }
+      if (!k || enter >= open.right) {
+        right = scene.tone;
+      }
+      if (!k || enter >= open.bottom) {
+        bottom = scene.tone;
+      }
+    });
+    // One answer to "which section and which stop is this", for the dots, the logo, the menu and the address.
+    const near = STOPS[this.nearest(this.time)];
+    const n = STORY[id].stops.length;
+    const i = near.id === id ? near.i : near.i === 0 ? n - 1 : 0;
+    const now = this.now;
+    if (id !== now.id || i !== now.i || left !== now.left || right !== now.right || bottom !== now.bottom) {
+      this.now = { id, i, n, left, right, bottom };
       this.subs.forEach(e => e());
     }
   }
+
   subscribe = e => {
     this.subs.add(e);
     return () => {
@@ -355,255 +480,121 @@ export const scroll = new class {
     };
   };
   snapshot = () => this.now;
-  order() {
-    return this.list.map(e => e.id);
-  }
-  at(e, t, n) {
-    let r = this.list.find(t => t.id === e);
-    if (!r) {
-      return 0;
-    }
-    let i = t === "enter" ? n * r.pre : t === "exit" ? r.pre + r.len + n * (r.post || 1) : r.pre + r.len * n;
-    return r.top + i * this.vh;
-  }
-  go(e, t, n = false) {
-    let r = this.list.find(t => t.id === e);
-    if (!r) {
-      return;
-    }
-    let i = r.top + (r.pre + r.len * (t ?? this.first(e))) * this.vh;
-    let a = Math.abs(i - window.scrollY) > this.vh * 6;
-    this.queued = 0;
-    if (n || !this.lenis) {
-      this.lenis?.scrollTo(i, {
-        immediate: true,
-        force: true
-      });
-      window.scrollTo({
-        top: i,
-        behavior: "instant"
-      });
-    } else {
-      this.lenis.scrollTo(i, {
-        duration: a ? 2.4 : 1.4,
-        easing: e => 1 - (1 - e) ** 4,
-        force: true
-      });
-    }
-  }
-  step(e) {
-    if (this.held) {
-      return;
-    }
-    if (this.moving) {
-      this.queued = e;
-      return;
-    }
-    let t = window.scrollY;
-    let n = this.stops();
-    let r = e > 0 ? n.find(e => e.y > t + 4) : [...n].reverse().find(e => e.y < t - 4);
-    if (r) {
-      this.stepAt = performance.now();
-      this.glide(r.y);
-    }
-  }
-  chapter(e) {
-    if (this.held || this.moving) {
-      return;
-    }
-    let t = window.scrollY;
-    let n = this.stops();
-    let r = this.nearest(t)?.id;
-    let i;
-    if (e > 0) {
-      i = n.find(e => e.y > t + 4 && e.id !== r);
-    } else {
-      let e = [...n].reverse().find(e => e.y < t - 4 && e.id !== r);
-      i = e && n.find(t => t.id === e.id);
-    }
-    if (i) {
-      this.stepAt = performance.now();
-      this.glide(i.y);
-    }
-  }
-  glide(e, t = false) {
-    clearTimeout(this.moveTimer);
-    if (!this.lenis) {
-      window.scrollTo({
-        top: e,
-        behavior: "instant"
-      });
-      return;
-    }
-    let n = Math.abs(e - window.scrollY) / this.vh;
-    let r = t ? 0.45 : clamp(0.45 + 0.28 * n, 0.5, 1.6);
-    this.moving = true;
-    let i = () => {
-      clearTimeout(this.moveTimer);
-      if (!this.moving) return;
-      this.moving = false;
-      let e = this.queued;
-      this.queued = 0;
-      if (e) {
-        this.step(e);
+
+  /* ----- input ----- */
+
+  start(still) {
+    this.still = still;
+    const on = (target, type, fn, options) => {
+      target.addEventListener(type, fn, options);
+      return () => target.removeEventListener(type, fn, options);
+    };
+    const early = { capture: true, passive: false };
+    const off = [
+      on(window, "wheel", this.onWheel, early),
+      on(window, "touchstart", this.onTouchStart, { capture: true, passive: true }),
+      on(window, "touchmove", this.onTouchMove, early),
+      on(window, "touchend", this.onTouchEnd, { capture: true }),
+      on(window, "touchcancel", this.onTouchEnd, { capture: true }),
+      on(window, "keydown", this.onKey),
+      on(window, "scroll", this.wake, { passive: true })
+    ];
+    this.update();
+    return () => {
+      off.forEach(e => e());
+      cancelAnimationFrame(this.frame);
+      clearTimeout(this.settleTimer);
+      this.frame = 0;
+      this.veil.set(0);
+      if (this.move) {
+        this.place(this.move.to);
       }
     };
-    this.lenis.scrollTo(e, {
-      duration: r,
-      easing: easeInOut,
-      force: true,
-      onComplete: i
-    });
-    this.moveTimer = window.setTimeout(i, r * 1000 + 160);
   }
-  settleSoon() {
-    clearTimeout(this.settleTimer);
-    this.settleTimer = window.setTimeout(() => {
-      if (this.held || this.moving) {
-        return;
-      }
-      let e = this.nearest(window.scrollY);
-      if (e && Math.abs(e.y - window.scrollY) > 3) {
-        this.glide(e.y, true);
-      }
-    }, 140);
-  }
+
   onWheel = e => {
-    if (this.held || e.ctrlKey) {
-      return;
-    }
-    let t = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.vh : 1;
-    let n = e.deltaY * t;
-    if (Math.abs(n) < Math.abs(e.deltaX * t)) {
+    // Leave zooming, sideways scrolling and open menus to the browser.
+    if (this.held || e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) {
       return;
     }
     e.preventDefault();
-    e.stopPropagation();
-    let r = this.wheel;
-    let i = performance.now();
-    let a = Math.abs(n);
-    let o = i - this.stepAt;
-    if (i - r.last > 180 || o > 300 && a > r.abs * 1.6 + 8 || !this.moving && a >= 80 && a >= r.abs && o > 250) {
-      r.armed = true;
-      r.acc = 0;
-    }
-    r.last = i;
-    r.abs = a;
-    if (r.armed && n) {
-      if (Math.sign(n) !== Math.sign(r.acc)) {
-        r.acc = 0;
-      }
-      r.acc += n;
-      if (!(Math.abs(r.acc) < 24)) {
-        r.armed = false;
-        r.acc = 0;
-        this.step(n > 0 ? 1 : -1);
-      }
+    const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.vh : 1);
+    const dir = this.wheel.read(px, e.timeStamp);
+    if (dir) {
+      this.step(dir);
     }
   };
+
   onTouchStart = e => {
-    if (this.held || e.touches.length !== 1) {
+    const zoomed = (window.visualViewport?.scale ?? 1) > 1.01;
+    if (this.held || zoomed || e.touches.length !== 1) {
       this.touch = null;
       return;
     }
-    let t = e.touches[0];
-    let n = !!e.target?.closest?.(FREE_AREAS);
-    this.touch = {
-      x: t.clientX,
-      y: t.clientY,
-      t: performance.now(),
-      free: n,
-      done: false
-    };
+    const { clientX: x, clientY: y } = e.touches[0];
+    this.touch = { x, y, at: e.timeStamp, free: !!e.target?.closest?.(FREE_AREAS), knob: !!e.target?.closest?.(".dial-knob"), done: false };
   };
+
   onTouchMove = e => {
-    let t = this.touch;
-    if (!t) {
-      return;
-    }
-    if (e.touches.length !== 1) {
+    const touch = this.touch;
+    if (!touch || e.touches.length !== 1) {
       this.touch = null;
       return;
     }
-    if (t.free || (e.cancelable && e.preventDefault(), t.done)) {
+    const up = touch.y - e.touches[0].clientY;
+    const across = touch.x - e.touches[0].clientX;
+    // At the very top, a pull down belongs to the browser (reload).
+    if (up < 0 && this.index === 0 && !this.move && !touch.free) {
       return;
     }
-    let n = e.touches[0];
-    let r = t.y - n.clientY;
-    if (Math.abs(r) > 28 && Math.abs(r) > Math.abs(t.x - n.clientX) * 1.2) {
-      t.done = true;
-      let e = r > 0 ? 1 : -1;
-      if (Math.abs(r) / Math.max(1, performance.now() - t.t) > 2.2) {
-        this.chapter(e);
-      } else {
-        this.step(e);
-      }
-    }
-  };
-  onTouchEnd = e => {
-    let t = this.touch;
-    this.touch = null;
-    if (!t || t.done) return;
-    if (t.free) {
-      return this.settleSoon();
-    }
-    let n = e.changedTouches[0];
-    let r = t.y - n.clientY;
-    let i = t.x - n.clientX;
-    if (!(Math.abs(r) < Math.abs(i) * 1.2)) {
-      if (Math.abs(r) / Math.max(1, performance.now() - t.t) > 0.35 && Math.abs(r) > 16) {
-        this.step(r > 0 ? 1 : -1);
-      }
-    }
-  };
-  onTouchCancel = () => {
-    this.touch = null;
-  };
-  onKey = e => {
-    if (this.held || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) {
-      return;
-    }
-    let t = e.target;
-    if (t?.closest?.(TYPING_AREAS)) {
-      return;
-    }
-    let n = 0;
-    if (e.key === "ArrowDown" || e.key === "PageDown") {
-      n = 1;
-    } else if (e.key === "ArrowUp" || e.key === "PageUp") {
-      n = -1;
-    } else if (e.key === " " || e.key === "Spacebar") {
-      if (t?.closest?.("button, [role='button'], summary")) {
-        return;
-      }
-      n = e.shiftKey ? -1 : 1;
-    }
-    if (n) {
+    if (e.cancelable) {
       e.preventDefault();
-      this.step(n);
+    }
+    if (!touch.done && !touch.free && Math.abs(up) > GESTURE.swipe && Math.abs(up) > Math.abs(across) * 1.2) {
+      touch.done = true;
+      this.step(up > 0 ? 1 : -1);
     }
   };
-  onDown = e => {
-    if (e.clientX >= document.documentElement.clientWidth) {
-      this.bar = true;
+
+  onTouchEnd = e => {
+    const touch = this.touch;
+    this.touch = null;
+    if (!touch || touch.done || touch.knob || e.type !== "touchend") {
+      return;
+    }
+    const up = touch.y - e.changedTouches[0].clientY;
+    const across = touch.x - e.changedTouches[0].clientX;
+    const quick = Math.abs(up) / Math.max(1, e.timeStamp - touch.at) > 0.35;
+    const far = Math.abs(up) > (touch.free ? 60 : 16);
+    // A short flick counts. On the smoke only a quick upright swipe does, so it can still be played with.
+    if (quick && far && Math.abs(up) > Math.abs(across) * (touch.free ? 2 : 1.2)) {
+      this.step(up > 0 ? 1 : -1);
     }
   };
-  onUp = () => {
-    if (this.bar) {
-      this.bar = false;
-      this.settleSoon();
+
+  onKey = e => {
+    if (this.held || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.target?.closest?.(TYPING_AREAS)) {
+      return;
     }
-  };
-  hold(e) {
-    this.held = e;
-    this.queued = 0;
-    document.documentElement.classList.toggle("is-held", e);
-    if (e) {
-      this.lenis?.stop();
+    const space = e.key === " " || e.key === "Spacebar";
+    if (space && e.target?.closest?.("button, [role='button'], summary")) {
+      return;
+    }
+    const dir = e.key === "ArrowDown" || e.key === "PageDown" || space && !e.shiftKey ? 1 : e.key === "ArrowUp" || e.key === "PageUp" || space ? -1 : 0;
+    const edge = e.key === "Home" ? 0 : e.key === "End" ? STOPS.length - 1 : -1;
+    if (!dir && edge < 0) {
+      return;
+    }
+    e.preventDefault();
+    if (e.repeat) {
+      return;
+    }
+    if (dir) {
+      this.step(dir);
     } else {
-      this.lenis?.start();
+      this.onEdge(edge);
     }
-  }
+  };
 }();
 
 export const useNow = () => React.useSyncExternalStore(scroll.subscribe, scroll.snapshot);

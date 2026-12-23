@@ -127,22 +127,11 @@ html.is-flood .hud-end {
   border-radius:50%;
   box-shadow:inset 0 0 0 2px;
 }
-.rail [data-state=done] i,.rail [data-state=here] i,.rail [data-state=next] i {
+.rail [data-state=done] i,.rail [data-state=here] i {
   background:currentColor;
 }
-.rail [data-state=here] i,.rail [data-state=next] i {
+.rail [data-state=here] i {
   transform:scale(1.35);
-}
-.rail [data-state=next] i {
-  animation:1.3s ease-in-out infinite rail-knock;
-}
-@keyframes rail-knock {
-  50% {
-    transform:scale(1.8);
-  }
-}
-html[data-motion=off] .rail [data-state=next] i {
-  animation:none;
 }
 .rail svg {
   width:100%;

@@ -1,8 +1,9 @@
 import { AnimatePresence, React, motion, useMotionValueEvent, jsxRuntime } from "./vendor.js";
 import { useSettings, visionLabels } from "./settings.js";
 import { links, menuWords, projectById, projects, quickWords, skills, stories, storyWords, tools, tryWords } from "./words.js";
+import { EASE, TIME } from "./motion.js";
 import { scroll, useNow } from "./scroll.js";
-import { closeSheet, goTo, openSheet, opener, useGoTo, useRoute } from "./go.js";
+import { closeSheet, closing, openSheet, opener, travelTo, useRoute } from "./go.js";
 import { ContactLinks, DotButton, NMark, Phone, VisionSwitch, nJoined, tint } from "./parts.js";
 
 const { Fragment, jsx, jsxs } = jsxRuntime;
@@ -76,9 +77,7 @@ export function Header({
     setVision: r
   } = useSettings();
   let i = projectIds.indexOf(t.id);
-  let a = scroll.order();
-  let o = a.indexOf(t.id) > a.indexOf("sanchar");
-  let s = i >= 0 ? i + 1 : o ? 5 : 0;
+  let s = i >= 0 ? i + 1 : ["about", "more", "end"].includes(t.id) ? 5 : 0;
   let [c, l] = React.useState(nJoined.get());
   useMotionValueEvent(nJoined, "change", l);
   let u = t.id === "end" || t.id === "more" && c;
@@ -144,10 +143,7 @@ export function ProjectRail({
   hidden: e
 }) {
   let t = useNow();
-  let {
-    still: n
-  } = useSettings();
-  let r = t.stop;
+  let r = t;
   let i = projects.findIndex(e => e.id === r.id);
   let a = !e && railSections.has(r.id);
   return jsxs("nav", {
@@ -159,8 +155,8 @@ export function ProjectRail({
     children: [jsx("ol", {
       children: projects.map((e, t) => {
         let a = t === i;
-        let o = a ? r.knock ? "next" : "here" : t < i || r.id === "about" ? "done" : "";
-        let s = a && !r.knock && r.n ? (r.i + 1) / r.n : 0;
+        let o = a ? "here" : t < i || r.id === "about" ? "done" : "";
+        let s = a ? (r.i + 1) / r.n : 0;
         return jsx("li", {
           style: {
             "--c": `var(--c-${e.id})`
@@ -172,8 +168,7 @@ export function ProjectRail({
             "aria-current": a ? "step" : undefined,
             onClick: t => {
               let r = t.currentTarget.getBoundingClientRect();
-              goTo(e.id, {
-                still: n,
+              travelTo(e.id, {
                 color: `var(--c-${e.id})`,
                 from: {
                   x: r.left + r.width / 2,
@@ -215,7 +210,6 @@ export function ProjectRail({
 
 function Menu() {
   let e = useNow();
-  let t = useGoTo();
   let {
     still: n,
     setStill: r
@@ -261,7 +255,16 @@ function Menu() {
             type: "button",
             "data-cursor": "Go",
             "aria-current": e.id === n.id ? "step" : undefined,
-            onClick: () => t(n.id, n.tint, n.id === "start" ? 0 : undefined),
+            onClick: e => {
+              let t = e.currentTarget.getBoundingClientRect();
+              travelTo(n.id, {
+                color: n.tint,
+                from: {
+                  x: e.clientX || t.left + t.width / 2,
+                  y: e.clientY || t.top + t.height / 2
+                }
+              });
+            },
             children: [jsx("i", {
               "aria-hidden": "true",
               style: n.id in projectById ? {
@@ -503,7 +506,6 @@ function Story({
   let t = stories[e];
   let n = projectById[e];
   let r = projects[(projects.findIndex(t => t.id === e) + 1) % projects.length];
-  let i = useGoTo();
   return jsxs("article", {
     className: "story",
     style: {
@@ -554,7 +556,13 @@ function Story({
         }, e.label)), jsxs("button", {
           type: "button",
           className: "dotlink is-big",
-          onClick: () => i(e, tint(e)),
+          onClick: t => travelTo(e, {
+            color: tint(e),
+            from: {
+              x: t.clientX || window.innerWidth / 2,
+              y: t.clientY || window.innerHeight / 2
+            }
+          }),
           children: [jsx("i", {
             "aria-hidden": "true"
           }), storyWords.film]
@@ -665,7 +673,7 @@ export function Sheets() {
   let n = React.useRef(t);
   React.useEffect(() => {
     scroll.hold(t);
-    if (n.current && !t) {
+    if (n.current && !t && !(closing.atOnce && opener.el?.closest("main"))) {
       opener.el?.focus({
         preventScroll: true
       });
@@ -673,6 +681,7 @@ export function Sheets() {
     n.current = t;
   }, [t]);
   return jsx(AnimatePresence, {
+    custom: closing.atOnce,
     children: t && jsx(Sheet, {
       route: e
     }, sheetKey(e))
@@ -712,7 +721,6 @@ function Sheet({
     "aria-modal": "true",
     "aria-labelledby": "sheet-title",
     tabIndex: -1,
-    "data-lenis-prevent": "",
     initial: t ? {
       opacity: 0
     } : {
@@ -723,14 +731,22 @@ function Sheet({
     } : {
       clipPath: s
     },
-    exit: t ? {
-      opacity: 0
-    } : {
-      clipPath: o
+    exit: "gone",
+    variants: {
+      gone: atOnce => atOnce ? {
+        opacity: 0,
+        transition: {
+          duration: 0
+        }
+      } : t ? {
+        opacity: 0
+      } : {
+        clipPath: o
+      }
     },
     transition: {
-      duration: t ? 0.15 : 0.8,
-      ease: [0.7, 0, 0.2, 1]
+      duration: (t ? TIME.fadeOut : TIME.sheet) / 1000,
+      ease: EASE.curtainOut
     },
     children: [jsx("div", {
       className: "sheet-bar",

@@ -13,10 +13,7 @@ export function ScrollArea({
   let {
     still: t
   } = useSettings();
-  React.useEffect(() => {
-    scroll.start(!t);
-    return () => scroll.stop();
-  }, [t]);
+  React.useEffect(() => scroll.start(t), [t]);
   React.useEffect(() => {
     scroll.measure();
     let e = new ResizeObserver(scroll.measure);
@@ -52,9 +49,6 @@ export function Scene({
   len: r,
   wipe: i,
   covered: a,
-  knock: o = true,
-  stops: s,
-  rest: c,
   background: l,
   className: u,
   children: d
@@ -69,8 +63,6 @@ export function Scene({
   let _ = i?.y ?? 50;
   let v = i ? WIPE_SCREENS : 0;
   let y = a ? WIPE_SCREENS : 0;
-  let S = s?.join(" ") ?? "";
-  let C = c?.join(" ") ?? "";
   let w = React.useMemo(() => ({
     t: motionValue(-1),
     enter: motionValue(+!v),
@@ -91,13 +83,11 @@ export function Scene({
           x: g,
           y: _
         },
-        knock: o,
-        stops: S ? S.split(" ").map(Number) : [],
-        rest: C ? C.split(" ").map(Number) : null,
+        background: l,
         ...w
       });
     }
-  }, [e, n, v, f, y, w, g, _, o, S, C]);
+  }, [e, n, v, f, y, w, g, _, l]);
   let T = useTransform(w.enter, e => {
     if (e >= 1) {
       return "none";
@@ -133,10 +123,7 @@ export function Scene({
         return;
       }
       let [r, i] = n.split(" ").map(Number);
-      let a = w.p.get();
-      if (w.enter.get() < 1 || a < r || a > (i ?? r) || w.exit.get() > 0.05) {
-        scroll.go(e, (r + (i ?? r)) / 2, true);
-      }
+      scroll.show(e, r, i ?? r);
     },
     children: jsx(motion.div, {
       ref: m,
@@ -369,9 +356,6 @@ export function Beat({
   let u = useTransform(l, n => beatOpacity(n, e, t));
   let d = useTransform(l, r => c ? 0 : r < (e[0] + e[1]) / 2 ? e[0] <= 0 ? 0 : (1 - smooth(part(r, e[0], e[0] + t))) * n : e[1] >= 1 ? 0 : -smooth(part(r, e[1] - t, e[1])) * n);
   let f = useTransform(u, e => e > 0.5 ? "auto" : "none");
-  let p = e[0] <= 0 ? 0 : e[0] + t;
-  let m = e[1] >= 1 ? 1 : e[1] - t;
-  React.useLayoutEffect(() => o ? undefined : scroll.mark(s.id, p, m), [s.id, p, m, o]);
   return jsx(motion.div, {
     className: cn("beat", r),
     "data-at": `${e[0] + t} ${e[1] - t}`,

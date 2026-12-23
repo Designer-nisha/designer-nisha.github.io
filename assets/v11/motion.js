@@ -1,9 +1,159 @@
+/* All timing lives in this file: how long each move takes, how it eases, and where the story stops.
+   Times are in milliseconds. To make the site calmer or quicker, change it here and nowhere else. */
+
+export const TIME = {
+  page: 1200, // the next section opening over the last one
+  shortest: 260, // no move is quicker than this
+  hurry: 2.2, // a move runs this much faster once the visitor has asked for the next one
+  curtainIn: 420, // menu, dots and cards: the circle covers the page...
+  curtainOut: 620, // ...and opens on the new place
+  sheet: 700, // the menu or a full story opening, and closing
+  fadeOut: 150, // reduced motion: the old words fade...
+  fadeIn: 210, // ...and the new ones come in
+  recolour: 480, // the colour picture changing when the switch is used
+  introHurry: 5 // a scroll during the opening finishes it this much faster
+};
+
+/* What counts as one gesture. */
+export const GESTURE = {
+  wheel: 24, // px a wheel or trackpad must move
+  swipe: 28, // px a finger must move
+  quiet: 150, // ms without wheel events: the next one is a new gesture
+  again: 400, // ms before a second push during a move counts
+  endless: 4000, // ms of steady rolling with no pause at all: take another step, so nobody gets stuck
+  settle: 140 // ms after the page was moved some other way (find in page, a screen reader)
+};
+
+export const EASE = {
+  swift: [0.2, 0.8, 0.2, 1],
+  curtainIn: [0.6, 0, 0.3, 1],
+  curtainOut: [0.7, 0, 0.2, 1]
+};
+
+/* Springs, for the things a visitor moves by hand. */
+export const SPRING = {
+  dial: { type: "spring", stiffness: 170, damping: 19, mass: 0.9 },
+  lens: { stiffness: 260, damping: 30, mass: 0.6 }
+};
+
+/* Used by site.css, so the small button and picture transitions follow this file too. */
+export const CSS_TIME = {
+  "--quick": "200ms",
+  "--base": "350ms",
+  "--slow": "700ms"
+};
+
+/* The story, section by section. One gesture moves to the next stop.
+   at: the part of the section where that stop rests. Nothing on screen changes between the two numbers.
+   ms: how long it takes to get there from the stop before it (or from the moment the section has opened).
+   via: points to pass on the way, each with its own time.
+   out: time for the section's own ending, before the next section opens. */
+export const STORY = {
+  start: {
+    stops: [
+      { at: [0, 0], ms: 0 }, // Hi, I'm Nisha
+      { at: [0.386, 0.5], ms: 1500 }, // messy
+      { at: [0.822, 0.999], ms: 1400 } // clear
+    ]
+  },
+  mess: {
+    stops: [
+      { at: [0.11, 0.11], ms: 260 }, // every project starts as a mess
+      { at: [0.291, 0.334], ms: 1000 }, // the line
+      { at: [0.58, 0.58], ms: 1200 }, // the circle
+      { at: [0.75, 0.75], ms: 1000 }, // then I cut
+      { at: [0.902, 0.914], ms: 1200 } // five left
+    ],
+    out: 650
+  },
+  glide: {
+    stops: [
+      { at: [0.101, 0.169], ms: 420 }, // paying is easy
+      { at: [0.361, 0.409], ms: 1100 }, // this is Glide
+      { at: [0.511, 0.529], ms: 900 }, // a switch, a dial
+      { at: [0.601, 0.618], ms: 700 }, // you pay
+      { at: [0.622, 0.748], ms: 700 }, // it pays
+      { at: [0.752, 0.999], ms: 700 } // it asks
+    ]
+  },
+  giottus: {
+    stops: [
+      { at: [0.001, 0.174], ms: 0 }, // green is buy
+      { at: [0.301, 0.384], ms: 1000 }, // find the word
+      { at: [0.641, 0.784], ms: 1500 }, // the switch
+      { at: [0.876, 0.884], ms: 800 }, // 102 seconds
+      { at: [0.966, 0.999], ms: 1300 } // 34 seconds
+    ]
+  },
+  tokendrift: {
+    stops: [
+      { via: [[0.06, 380], [0.09, 280]], at: [0.151, 0.184], ms: 520 }, // the missing letter
+      { at: [0.386, 0.389], ms: 1200 }, // five errors
+      { at: [0.471, 0.539], ms: 700 }, // press one
+      { at: [0.971, 0.999], ms: 2600 } // all five fixed
+    ]
+  },
+  metro: {
+    stops: [
+      { at: [0.24, 0.24], ms: 950 }, // the train comes in
+      { at: [0.346, 0.649], ms: 850 }, // the signs
+      { at: [0.821, 0.829], ms: 1500 }, // the crowd spreads out
+      { at: [0.911, 0.999], ms: 850 } // 7 of 8 people
+    ]
+  },
+  sanchar: {
+    stops: [
+      { at: [0.081, 0.154], ms: 420 }, // you lost your phone
+      { at: [0.374, 0.399], ms: 1500 }, // and you get this
+      { at: [0.646, 0.819], ms: 1400 }, // what happened?
+      { at: [0.931, 0.999], ms: 1000 } // the results
+    ]
+  },
+  about: {
+    stops: [
+      { at: [0.341, 0.454], ms: 1200 }, // the story
+      { at: [0.646, 0.999], ms: 1000 } // open to work
+    ]
+  },
+  more: {
+    stops: [
+      { at: [0.001, 0.099], ms: 0 }, // one more thing
+      { at: [0.371, 0.389], ms: 1700 }, // five problems
+      { at: [0.587, 0.589], ms: 1700 }, // the N
+      { at: [0.686, 0.719], ms: 950 }, // one idea
+      { at: [0.831, 0.919], ms: 1100 } // try to break it
+    ],
+    out: 850
+  },
+  end: {
+    stops: [
+      { at: [0.086, 0.999], ms: 280 } // say hello
+    ]
+  }
+};
+
+/* Every stop in one list, in order. A place on the site is simply a number in this list. */
+export const STOPS = Object.entries(STORY).flatMap(([id, { stops }]) => stops.map((stop, i) => ({ id, i, n: stops.length, at: stop.at })));
+export const stopOf = (id, i = 0) => STOPS.findIndex(stop => stop.id === id && stop.i === i);
+
 export const clamp = (e, t = 0, n = 1) => Math.min(n, Math.max(t, e));
 export const mix = (e, t, n) => e + (t - e) * n;
 export const part = (e, t, n) => clamp((e - t) / (n - t));
 export const smooth = e => e * e * (3 - 2 * e);
 export const easeOut = e => 1 - (1 - e) ** 3;
 export const easeInOut = e => e < 0.5 ? 4 * e * e * e : 1 - (-2 * e + 2) ** 3 / 2;
+
+/* The pace of a whole move: it starts at once, keeps an even speed, and lands softly. */
+export function pace(u, up = 0.14, down = 0.3) {
+  const speed = 1 / (1 - up / 2 - down / 2);
+  if (u < up) {
+    return speed * u * u / (2 * up);
+  }
+  if (u > 1 - down) {
+    return 1 - speed * (1 - u) ** 2 / (2 * down);
+  }
+  return speed * (u - up / 2);
+}
 
 export function seeded(e) {
   let t = e >>> 0;
